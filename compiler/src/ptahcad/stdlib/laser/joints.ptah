@@ -1,0 +1,190 @@
+// Finger joints and panel outlines for laser-cut boxes, written in the DSL
+// itself (ADR-022). Nothing here is native: a panel is a list of points built
+// by pure functions, then extruded by the caller.
+//
+// A panel is drawn in its own plane: x along its width w, y along its height h,
+// origin at a corner. Its four edges run counter-clockwise: bottom, right, top,
+// left. Each edge is a list of runs.
+
+// A run: the stretch [a, b] of an edge, pushed inwards by `depth`. With r > 0 it
+// is a round finger notch of radius r centred on (a + b) / 2, cut into the panel.
+type Run = (Length, Length, Length, Length)
+type Point = (Length, Length)
+
+fn plain(a: Length, b: Length, depth: Length = 0mm) =
+    if b > a + 1e-9mm then [(a, b, depth, 0mm)] else []
+
+// An odd number of fingers over [a, b], at least three when they fit.
+fn finger_count(length: Length, finger: Length, t: Length) -> Scalar {
+    let n0 = max(1, round(length / finger))
+    let n1 = if mod(n0, 2) == 0 then (if length / finger > n0 then n0 + 1 else n0 - 1) else n0
+    return if n1 < 3 and length >= 3 * max(2mm, 0.8 * t) then 3 else max(n1, 1)
+}
+
+// Fingers over [a, b]: every other run is pushed in by t. `even_in` pushes the
+// first, third, ... runs in; otherwise the second, fourth, ...
+fn finger_runs(a: Length, b: Length, finger: Length, even_in: Bool, t: Length) -> List[Run] {
+    let n = finger_count(b - a, finger, t)
+    let w = (b - a) / n
+    return if b - a <= 1e-6mm then [] else
+        [(a + i * w, a + (i + 1) * w, if (mod(i, 2) == 0) == even_in then t else 0mm, 0mm)
+         for i in range(n)]
+}
+
+// The five edge patterns of a box. Bottom panels (bt) and walls (wh, sh) along a
+// horizontal edge; front/back (fv) and sides (sv) along a vertical edge, with
+// fingers up to `joined` and a plain edge above. The vertical fingers of the
+// front and back start "out", so these panels own the t x t x t corner cubes:
+// started "in" (as the browser generator did), each corner square hung on a
+// single vertex, fell off when cut and left a hole at the eight corners.
+fn bottom_edge(length: Length, t: Length, finger: Length) = concat(
+    plain(0mm, t, t), finger_runs(t, length - t, finger, false, t), plain(length - t, length, t))
+fn wall_edge(length: Length, t: Length, finger: Length) = concat(
+    plain(0mm, t), finger_runs(t, length - t, finger, true, t), plain(length - t, length))
+fn side_edge(length: Length, t: Length, finger: Length) = concat(
+    plain(0mm, t, t), finger_runs(t, length - t, finger, true, t), plain(length - t, length, t))
+fn front_upright(top: Length, joined: Length, t: Length, finger: Length) = concat(
+    plain(0mm, t), finger_runs(t, joined, finger, false, t), plain(joined, top))
+fn side_upright(top: Length, joined: Length, t: Length, finger: Length) = concat(
+    plain(0mm, t, t), finger_runs(t, joined, finger, true, t), plain(joined, top, t))
+
+// A plain edge with a round finger notch of radius r in its middle.
+fn notch_edge(length: Length, r: Length) -> List[Run] {
+    let c = length / 2
+    return [(0mm, c - r, 0mm, 0mm), (c - r, c + r, 0mm, r), (c + r, length, 0mm, 0mm)]
+}
+
+// ---- Outline of a panel ----------------------------------------------------
+
+fn reversed(runs: List[Run], length: Length) -> List[Run] =
+    reverse([(length - r[1], length - r[0], r[2], r[3]) for r in runs])
+
+fn first_depth(runs: List[Run]) = if len(runs) > 0 then runs[0][2] else 0mm
+fn last_depth(runs: List[Run]) = if len(runs) > 0 then runs[-1][2] else 0mm
+
+// One point of a round notch, at position `pos` along the edge.
+fn notch_point(pos: Length, c: Length, r: Length, corner: Point, d: (Scalar, Scalar),
+               n: (Scalar, Scalar)) -> Point {
+    let depth = sqrt(max(0mm^2, r^2 - (pos - c)^2))
+    return (corner[0] + d[0] * pos + n[0] * depth, corner[1] + d[1] * pos + n[1] * depth)
+}
+
+fn run_points(r: Run, a: Length, b: Length, corner: Point, d: (Scalar, Scalar),
+              n: (Scalar, Scalar)) -> List[Point] =
+    if r[3] > 0mm then
+        [notch_point(a + (b - a) * j / 24, (r[0] + r[1]) / 2, r[3], corner, d, n)
+         for j in range(25)]
+    else
+        [(corner[0] + d[0] * a + n[0] * r[2], corner[1] + d[1] * a + n[1] * r[2]),
+         (corner[0] + d[0] * b + n[0] * r[2], corner[1] + d[1] * b + n[1] * r[2])]
+
+// The points of one edge from `corner` along direction d, inward normal n. The
+// ends are clipped by the depth of the neighbouring edges.
+fn edge_points(runs: List[Run], length: Length, start: Length, stop: Length, corner: Point,
+               d: (Scalar, Scalar), n: (Scalar, Scalar)) -> List[Point] =
+    flatten([run_points(r, max(r[0], start), min(r[1], length - stop), corner, d, n)
+             for r in runs if min(r[1], length - stop) >= max(r[0], start) - 1e-9mm])
+
+fn distinct(a: Point, b: Point) = abs(a[0] - b[0]) > 1e-6mm or abs(a[1] - b[1]) > 1e-6mm
+
+// Drop repeated consecutive points (the last one counts as before the first).
+fn dedupe(poly: List[Point]) -> List[Point] =
+    [poly[i] for i in range(len(poly)) if distinct(poly[i], poly[i - 1])]
+
+// Where fingers meet at a corner, the browser generator left a t x t square
+// attached by a single vertex: p, a, b, c, p. It is no part of the panel (it
+// falls off when cut) and no CAD kernel accepts it: drop it.
+fn pinched(poly: List[Point], i: Scalar) =
+    len(poly) > 4 and not distinct(poly[mod(i, len(poly))], poly[mod(i + 4, len(poly))])
+
+fn unpinch(poly: List[Point]) -> List[Point] =
+    [poly[k] for k in range(len(poly))
+     if not (pinched(poly, k - 1) or pinched(poly, k - 2) or pinched(poly, k - 3)
+             or pinched(poly, k - 4))]
+
+// The closed outline of a w x h panel from its four edges, counter-clockwise.
+fn outline(w: Length, h: Length, bottom: List[Run], right: List[Run], top: List[Run],
+           left: List[Run]) -> List[Point] {
+    let top_r = reversed(top, w)
+    let left_r = reversed(left, h)
+    return unpinch(dedupe(concat(
+        edge_points(bottom, w, last_depth(left_r), first_depth(right), (0mm, 0mm), (1, 0), (0, 1)),
+        edge_points(right, h, last_depth(bottom), first_depth(top_r), (w, 0mm), (0, 1), (-1, 0)),
+        edge_points(top_r, w, last_depth(right), first_depth(left_r), (w, h), (-1, 0), (0, -1)),
+        edge_points(left_r, h, last_depth(top_r), first_depth(bottom), (0mm, h), (0, -1), (1, 0)))))
+}
+
+// ---- Rounded corners -------------------------------------------------------
+
+fn unit(v: Point) -> (Scalar, Scalar) {
+    let length = sqrt(v[0]^2 + v[1]^2)
+    return (v[0] / length, v[1] / length)
+}
+
+fn wrap(a: Angle) = if a > 180deg then a - 360deg else (if a <= -180deg then a + 360deg else a)
+
+// The arc replacing corner b (between a and c) by a fillet of radius r.
+fn fillet_arc(a: Point, b: Point, c: Point, r: Length) -> List[Point] {
+    let din = unit((b[0] - a[0], b[1] - a[1]))
+    let dout = unit((c[0] - b[0], c[1] - b[1]))
+    let p1 = (b[0] - din[0] * r, b[1] - din[1] * r)
+    let p2 = (b[0] + dout[0] * r, b[1] + dout[1] * r)
+    let centre = (p1[0] + dout[0] * r, p1[1] + dout[1] * r)
+    let a1 = atan2(p1[1] - centre[1], p1[0] - centre[0])
+    let sweep = wrap(atan2(p2[1] - centre[1], p2[0] - centre[0]) - a1)
+    return [(centre[0] + r * cos(a1 + sweep * j / 16), centre[1] + r * sin(a1 + sweep * j / 16))
+            for j in range(17)]
+}
+
+// Round the corner of `poly` at (x, y) with radius r.
+fn fillet(poly: List[Point], corner: Point, r: Length) -> List[Point] =
+    if r <= 0.05mm then poly else flatten([
+        if distinct(poly[i], corner) then [poly[i]]
+        else fillet_arc(poly[i - 1], poly[i], poly[mod(i + 1, len(poly))], r)
+        for i in range(len(poly))])
+
+// A rectangle [x0, x1] x [y0, y1] with corners rounded by r, counter-clockwise.
+fn rounded_rect(x0: Length, y0: Length, x1: Length, y1: Length, r: Length) -> List[Point] {
+    let rr = max(0mm, min(r, (x1 - x0) / 2, (y1 - y0) / 2))
+    let corners = [(x1 - rr, y0 + rr, -90deg), (x1 - rr, y1 - rr, 0deg),
+                   (x0 + rr, y1 - rr, 90deg), (x0 + rr, y0 + rr, 180deg)]
+    return if rr < 0.05mm then [(x0, y0), (x1, y0), (x1, y1), (x0, y1)] else dedupe(flatten(
+        [[(k[0] + rr * cos(k[2] + 90deg * j / 8), k[1] + rr * sin(k[2] + 90deg * j / 8))
+          for j in range(9)] for k in corners]))
+}
+
+// ---- Living hinge ----------------------------------------------------------
+
+// Staggered slits across `width`, from v0 over `length`: rows of (x0, v, x1).
+fn slit_row(i: Scalar, v: Length, width: Length, cut: Length, bridge: Length)
+        -> List[(Length, Length, Length)] {
+    let per = cut + bridge
+    let x0 = bridge / 2 - mod(i, 2) * per / 2
+    let count = ceil((width - x0) / per)
+    return [(max(0mm, x0 + k * per), v, min(width, x0 + k * per + cut))
+            for k in range(count) if min(width, x0 + k * per + cut) - max(0mm, x0 + k * per) > 1mm]
+}
+
+fn flex_slits(width: Length, v0: Length, length: Length, pitch: Length, cut: Length,
+              bridge: Length) -> List[(Length, Length, Length)] {
+    let rows = max(2, round(length / pitch))
+    return flatten([slit_row(i, v0 + i * length / rows, width, cut, bridge)
+                    for i in range(rows + 1)])
+}
+
+// ---- Finger joints as solids -------------------------------------------------
+
+// Finger-joint cuts along +X: [0, length] is split into an odd number of equal
+// segments, max(3, 2 floor(length / (2 width)) + 1); the even segments (both
+// ends included) or the odd ones become boxes of the given depth (+Y) and
+// height (+Z), corner at the origin. Subtract them from a plate, or add them.
+// `gap` widens every cut on both sides, so that glued fingers slide in: cut both
+// plates with the same gap and each finger gets 2 * gap of play on each side.
+fn finger_cuts(length: Length, width: Length, depth: Length, height: Length, odd: Bool,
+               gap: Length = 0mm) -> Solid {
+    let n = max(3, 2 * floor(length / (2 * width)) + 1)
+    let size = length / n
+    return union([translate(box(size + 2 * gap, depth, height),
+                            ((k + 0.5) * size, depth / 2, height / 2))
+                  for k in range(n) if (mod(k, 2) == 1) == odd])
+}

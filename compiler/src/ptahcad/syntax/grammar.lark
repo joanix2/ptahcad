@@ -1,0 +1,190 @@
+// PtahCAD DSL grammar, milestones 1 and 4 (ADR-002, ADR-007).
+//
+// Keywords are reserved and whole-word (basic lexer).
+// Newlines are insignificant and there are no statement separators: every
+// declaration starts with a keyword, so the end of one is unambiguous.
+// Operator precedence, loosest first: comparison, + -, * /, unary - +, ^.
+// ``-x^2`` is ``-(x^2)`` and ``2^-1`` is allowed, as in mathematics.
+
+start: module_decl? _item*
+
+module_decl: "module" dotted_name
+dotted_name: NAME ("." NAME)*
+
+_item: let_decl
+     | param_decl
+     | unknown_decl
+     | _constraint
+     | part_decl
+     | component_decl
+     | assembly_decl
+     | sketch_decl
+     | generate_decl
+     | laser_cut_decl
+     | board_decl
+     | fn_decl
+     | import_decl
+     | type_decl
+
+// ---- Functions and libraries (ADR-022) ------------------------------------
+// Pure, typed, non-recursive functions, expanded where they are called.
+
+import_decl: "import" dotted_name ["as" NAME]
+type_decl: "type" NAME "=" type_ref
+fn_decl: "fn" NAME "(" [fn_params] ")" ["->" type_ref] _fn_body
+fn_params: fn_param ("," fn_param)* ","?
+fn_param: NAME [":" type_ref] ["=" expr]
+_fn_body: "=" expr
+        | "{" let_decl* "return" expr "}"
+
+let_decl: "let" NAME [type_annot] "=" expr
+type_annot: ":" type_ref
+type_ref: NAME                                  -> type_name
+        | NAME "[" type_ref "]"                 -> type_generic
+        | "(" type_ref ("," type_ref)+ ","? ")" -> type_tuple
+
+param_decl: "param" NAME ":" type_ref "=" expr [domain]
+unknown_decl: "unknown" NAME ":" type_ref [domain]
+domain: "in" "[" expr "," expr "]"
+
+_constraint: require | prefer | minimize | maximize | assert_stmt
+require: "require" [label] expr
+prefer: "prefer" [label] expr [weight]
+minimize: "minimize" [label] expr
+maximize: "maximize" [label] expr
+assert_stmt: "assert" [label] expr
+label: NAME ":"
+weight: "weight" expr
+
+part_decl: "part" NAME "{" _part_item* "}"
+// A purchased component (servo, bearing): geometry is an optional envelope.
+component_decl: "component" NAME "{" _part_item* "}"
+_part_item: let_decl
+          | _constraint
+          | geometry_decl
+          | interface_decl
+          | material_decl
+          | keep_clear_decl
+geometry_decl: "geometry" "=" expr
+// Space the object needs free around it (connectors, airflow), in its own frame (ADR-030).
+keep_clear_decl: "keep_clear" "=" expr
+material_decl: "material" "=" expr
+interface_decl: "interface" NAME "=" expr
+
+// ---- Assemblies (milestone 4) ----------------------------------------------
+
+assembly_decl: "assembly" NAME "{" _assembly_item* "}"
+_assembly_item: instance_decl
+              | ground_decl
+              | joint_decl
+              | cable_decl
+instance_decl: "instance" NAME "=" NAME
+ground_decl: "ground" expr
+joint_decl: "joint" NAME "=" expr
+// The plugs a cable goes through, in order: [board.CONNECTOR, instance.plug, ...] (ADR-028)
+cable_decl: "cable" NAME "=" expr
+
+// ---- Sketches (milestone 6) ------------------------------------------------
+// A planar profile: points with initial positions, edges between them and
+// geometric constraints solved by a sketch solver (ADR-016).
+
+sketch_decl: "sketch" NAME "{" _sketch_item* "}"
+_sketch_item: let_decl
+            | point_decl
+            | edge_decl
+            | constrain_decl
+point_decl: "point" NAME "=" expr
+edge_decl: "edge" NAME "=" expr
+constrain_decl: "constrain" [label] expr
+
+// ---- Expressions -------------------------------------------------------
+
+?expr: logic_or
+     | "if" expr "then" expr "else" expr   -> conditional
+
+?logic_or: logic_and
+         | logic_or "or" logic_and         -> logic_or
+?logic_and: logic_not
+          | logic_and "and" logic_not      -> logic_and
+?logic_not: comparison
+          | "not" logic_not                -> logic_not
+
+?comparison: sum
+           | sum (COMP_OP sum)+         -> compare
+
+?sum: product
+    | sum ADD_OP product                -> binary
+
+?product: unary
+        | product MUL_OP unary          -> binary
+
+?unary: power
+      | ADD_OP unary                    -> unary
+
+?power: postfix
+      | postfix "^" unary               -> power
+
+?postfix: atom
+        | postfix "(" [arguments] ")"   -> call
+        | postfix "." NAME              -> member
+        | postfix "[" expr "]"          -> index
+
+arguments: argument ("," argument)* ","?
+?argument: expr
+         | NAME "=" expr                -> named_argument
+
+?atom: QUANTITY                         -> quantity
+     | NUMBER                           -> number
+     | STRING                           -> text
+     | "true"                           -> true
+     | "false"                          -> false
+     | NAME                             -> name
+     | "(" expr ")"
+     | "(" expr "," [expr ("," expr)* ","?] ")" -> tuple
+     | "[" [expr ("," expr)* ","?] "]"  -> list
+     | "[" expr "for" NAME "in" expr ["if" expr] "]" -> comprehension
+     | "{" record_field ("," record_field)* ","? "}" -> record
+
+record_field: NAME "=" expr
+
+// ---- Tokens ------------------------------------------------------------
+
+COMP_OP: "<=" | ">=" | "==" | "!=" | "<" | ">"
+ADD_OP: "+" | "-"
+MUL_OP: "*" | "/"
+
+_DECIMAL: /(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?/
+// A quantity is a number immediately followed by a unit suffix: 40mm, 90deg, 2.7g/cm^3.
+// The unit may not start like an exponent (1e3 is a number), and a unit exponent
+// may not be followed by a decimal point (1mm^0.5 is a power of 1mm).
+QUANTITY.3: /(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?(?![eE][+-]?\d)[^\W\d_]+(\^-?\d+(?![.\d]))?(\/[^\W\d_]+(\^-?\d+(?![.\d]))?)?/
+NUMBER.2: _DECIMAL
+// Text: footprint and part names of electronic boards, pin and net names (ADR-024).
+STRING: /"[^"\\\n]*"/
+NAME: /[^\W\d]\w*/
+
+COMMENT: /\/\/[^\n]*/
+BLOCK_COMMENT: /\/\*(.|\n)*?\*\//
+
+%import common.WS
+%ignore WS
+%ignore COMMENT
+%ignore BLOCK_COMMENT
+
+// ---- Blocks of named fields: laser cuts and generative design ---------------
+// (Boxes are a library since ADR-022: stdlib/laser/box.ptah.)
+
+laser_field: NAME "=" expr
+
+// ---- Generative design ------------------------------------------------------
+// A design space, regions to keep and to avoid, supports and loads: the
+// compiler searches the stiffest shape of the given volume (ADR-020).
+
+laser_cut_decl: "laser_cut" NAME "{" laser_field* "}"
+generate_decl: "generate" NAME "{" (laser_field | material_decl)* "}"
+
+// ---- Electronic boards (ADR-024) -------------------------------------------
+// Outline, parts and nets, built by the functions of stdlib/pcb; the compiler
+// checks them and writes the KiCad and JLCPCB files.
+
+board_decl: "board" NAME "{" laser_field* "}"

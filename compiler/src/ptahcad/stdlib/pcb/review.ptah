@@ -1,0 +1,17 @@
+// How strict the review of a board is, for its `review` field (ADR-033).
+//
+//   volts, amps, watts    share of a limit that may be used; above it, a warning, and
+//                         above the limit itself, an error
+//   ambient               temperature of the air around the board, counted from 0 degC
+//   warm, hot             temperature of the board that asks for a warning, for an error
+//   rise                  heating accepted to size a track (IPC-2221)
+//   drop                  share of its voltage that a net may lose in its copper; the ground
+//                         counts with the weakest supply
+//   air                   heat given to still air by each side of the board
+
+fn careful(ambient: Temperature = 40degC) = {
+    volts = 0.8, amps = 0.9, watts = 0.6,
+    ambient = ambient, warm = 80degC, hot = 105degC,   // 105: FR4 and electrolytics
+    rise = 15K, drop = 0.01,
+    air = 8W/m^2,                                      // per kelvin; still air, radiation included
+}

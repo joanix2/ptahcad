@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+:root { color-scheme: light dark; --ground: light-dark(#e9ebe8, #141b18); --ink: light-dark(#17201b, #e8ede8); --line: light-dark(#c4ccc6, #3a4841); --on: light-dark(#19623f, #67c494); --on-ink: light-dark(#f3f7f2, #0f1713); }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; overflow: hidden; background: var(--ground); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; display: block; cursor: grab; }
+canvas:active { cursor: grabbing; }
+header { position: fixed; top: 0; left: 0; padding: 16px 20px; pointer-events: none; }
+h1 { font-size: 20px; margin: 0; }
+p { margin: 0; }
+nav { position: fixed; bottom: 18px; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 0 12px; }
+button { font: inherit; min-height: 44px; padding: 8px 16px; color: var(--ink); background: var(--ground); border: 1.5px solid var(--line); border-radius: 6px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--on); border-color: var(--on); color: var(--on-ink); }
+button:focus-visible { outline: 3px solid var(--on); outline-offset: 2px; }
+#part { position: fixed; pointer-events: none; padding: 5px 10px; background: var(--ink); color: var(--ground); border-radius: 5px; font-size: 14px; max-width: 34ch; }
+#wait { position: fixed; inset: 45% 0 auto; text-align: center; }
+</style>
+</head>
+<body>
+<header><h1>{title}</h1><p>{size}</p></header>
+<p id="wait">{wait}</p>
+<nav>
+  <button type="button" data-view="top" aria-pressed="true">{top}</button>
+  <button type="button" data-view="bottom" aria-pressed="false">{bottom}</button>
+  <button type="button" data-parts aria-pressed="true">{parts}</button>
+</nav>
+<p id="part" hidden></p>
+<script type="application/json" id="board">{board}</script>
+<script type="text/plain" id="solid">{solid}</script>
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+<script type="module">
+// Millimetres, in the frame of the board: x to the right, y to its top edge, z up.
+const wait = document.getElementById('wait'), tip = document.getElementById('part');
+const { width, height, thickness, labels, names, lost } = JSON.parse(document.getElementById('board').textContent);
+try {
+  const THREE = await import('three');
+  const [{ OrbitControls }, { GLTFLoader }, { RoomEnvironment }] = await Promise.all([
+    'controls/OrbitControls.js', 'loaders/GLTFLoader.js', 'environments/RoomEnvironment.js',
+  ].map((f) => import('three/addons/' + f)));
+  const bytes = Uint8Array.from(atob(document.getElementById('solid').textContent), (c) => c.charCodeAt(0));
+  const { scene: solid } = await new GLTFLoader().parseAsync(bytes.buffer, '');
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  document.body.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.03).texture;
+  scene.environmentIntensity = 0.6;
+  const far = Math.hypot(width, height);
+  const sun = new THREE.DirectionalLight('#fff6e6', 2.6), under = new THREE.DirectionalLight('#eef4ff', 1.6);
+  sun.position.set(-far * 0.5, far * 0.45, far);
+  under.position.set(far * 0.3, -far * 0.4, -far);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.normalBias = 0.05;
+  Object.assign(sun.shadow.camera, { left: -far * 0.7, right: far * 0.7, top: far * 0.7, bottom: -far * 0.7, near: 1, far: far * 3 });
+  scene.add(sun, under);
+
+  const board = new THREE.Group();
+  board.rotation.x = Math.PI / 2;
+  board.scale.setScalar(1000);
+  board.add(solid);
+  scene.add(board);
+  const parts = solid.children[0].children.slice(1);
+  solid.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = !o.material.transparent; });
+
+  // A name lies flat in front of its part; seen from the other side it would be hidden behind it,
+  // so it goes up to the top of what stands there.
+  const words = new THREE.Group(), boxes = [];
+  scene.add(words);
+  scene.updateMatrixWorld();
+  for (const p of parts) boxes.push(new THREE.Box3().setFromObject(p));
+  const rise = (x, y, side) => {
+    const near = boxes.filter((b) => Math.max(b.min.x - x, x - b.max.x, b.min.y - y, y - b.max.y) < 6);
+    return side === 'bottom' ? Math.min(0, ...near.map((b) => b.min.z)) : Math.max(0, ...near.map((b) => b.max.z));
+  };
+  const write = () => {
+    words.clear();
+    for (const { text, x, y, angle, anchor, size, side } of labels) {
+      const c = document.createElement('canvas'), g = c.getContext('2d'), font = '600 64px system-ui, sans-serif';
+      g.font = font;
+      c.width = Math.ceil(g.measureText(text).width) + 8;
+      c.height = 88;
+      Object.assign(g, { font, fillStyle: getComputedStyle(document.body).color, textBaseline: 'middle' });
+      g.fillText(text, 4, 46);
+      const map = new THREE.CanvasTexture(c), k = size / 46;
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 16;
+      const word = new THREE.Mesh(new THREE.PlaneGeometry(c.width * k, c.height * k), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+      const shift = { start: 0.5, middle: 0, end: -0.5 }[anchor] * c.width * k, a = (angle * Math.PI) / 180;
+      word.position.set(x + shift * Math.cos(a), y + shift * Math.sin(a), 0);
+      word.rotation.set(0, side === 'bottom' ? Math.PI : 0, a);
+      const out = Math.abs(x) - width / 2 > Math.abs(y) - height / 2 ? [Math.sign(x), 0] : [0, Math.sign(y)];
+      Object.assign(word.userData, { side, out, rise: rise(x, y, side) });
+      words.add(word);
+    }
+  };
+  write();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', write);
+
+  const camera = new THREE.PerspectiveCamera(28, 1, 1, far * 20);
+  camera.up.set(0, 0, 1);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: far * 0.3, maxDistance: far * 8 });
+  let view = 'top', touched = false;
+  const look = () => {
+    const wide = far * 1.05, tall = Math.tan((camera.fov * Math.PI) / 360);
+    const away = wide / 2 / tall / Math.min(camera.aspect, 1);
+    camera.position.copy(new THREE.Vector3(-0.1, -0.5, view === 'top' ? 0.86 : -0.86).multiplyScalar(away));
+    controls.target.set(0, 0, 0);
+    touched = false;
+  };
+  const resize = () => {
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    if (!touched) look();
+  };
+  addEventListener('resize', resize);
+  controls.addEventListener('start', () => { touched = true; });
+  document.querySelector('nav').addEventListener('click', ({ target }) => {
+    if (target.dataset.view) {
+      view = target.dataset.view;
+      for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b === target);
+      look();
+    } else if ('parts' in target.dataset) {
+      const shown = target.getAttribute('aria-pressed') !== 'true';
+      target.setAttribute('aria-pressed', shown);
+      for (const p of parts) p.visible = shown;
+    }
+  });
+
+  // The name of the part under the pointer, unless the board hides it.
+  const ray = new THREE.Raycaster(), at = new THREE.Vector2();
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(width, height, thickness));
+  slab.position.z = -thickness / 2;
+  slab.updateMatrixWorld();
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    at.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+    ray.setFromCamera(at, camera);
+    let hit = e.buttons ? null : ray.intersectObjects([slab, ...parts.filter((p) => p.visible)])[0]?.object;
+    while (hit && !(hit.name in names)) hit = hit.parent;
+    tip.hidden = !hit;
+    if (hit) {
+      tip.textContent = names[hit.name];
+      tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+      tip.style.top = e.clientY + 18 + 'px';
+    }
+  });
+
+  resize();
+  wait.remove();
+  renderer.setAnimationLoop(() => {
+    controls.update();
+    const { x, y, z } = camera.position, away = Math.hypot(x, y) || 1;
+    for (const w of words.children) {
+      const { side, out, rise: top } = w.userData;
+      w.visible = (side === 'bottom') === z < 0;
+      w.position.z = top * THREE.MathUtils.smoothstep(-(out[0] * x + out[1] * y) / away, 0, 0.5);
+    }
+    renderer.render(scene, camera);
+  });
+} catch (e) {
+  console.error(e);
+  wait.textContent = lost;
+}
+window.done = true;
+</script>
+</body>
+</html>

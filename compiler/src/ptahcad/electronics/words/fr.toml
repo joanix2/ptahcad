@@ -1,0 +1,233 @@
+# Phrases des rapports d'électronique, en français. Voir ptahcad/electronics/words.py.
+
+[verdict]
+yes = "La carte {board} est commandable."
+no = "La carte {board} n'est pas encore commandable : {count} problème(s) à régler."
+
+[step]
+circuit = "Schéma : {parts} composants, {nets} liaisons, {checks} règles de fiches techniques vérifiées"
+placement = "Placement : {crossings} croisements avant de tracer les pistes"
+routing = "Pistes : {left} liaison(s) sans piste, {vias} trous métallisés"
+copper = "Cuivre : {volts:V} perdus au plus, point le plus chaud à {heat:C}"
+parts = "Pièces : {found} sur {wanted} trouvées chez le fabricant"
+files = "Fichiers du fabricant : relus et comparés à la carte"
+firmware = "Programme du microcontrôleur : {state}"
+price = "Prix : environ {lots}, {what}"
+
+[finding]
+no_simulation = "Le circuit n'a pas de modèle électrique : les tensions et les courants n'ont pas été contrôlés."
+run_stopped = "La simulation des accidents (fils inversés, court-circuit…) s'est arrêtée avant la fin, ils n'ont donc pas été contrôlés : {detail}."
+unread = "{count} règle(s) de fiches techniques n'ont pas pu être vérifiées, faute de tension simulée : {pins}."
+unknown_part = "{part} ({value}) : sa fiche technique n'a pas été lue, rien n'a été vérifié sur lui."
+unplaced = "Le courant de {nets} a été placé sur ses connecteurs, faute de broche dans la simulation."
+volts_high = "{part} : sa broche {pin} reçoit {volts:V}, plus que les {high:V} qu'elle supporte."
+volts_low = "{part} : sa broche {pin} reçoit {volts:V}, moins que les {low:V} qu'il lui faut."
+volts_near = "{part} : sa broche {pin} reçoit {volts:V}, soit {share:%} de ce qu'elle supporte ({high:V})."
+amps = "{part} : {amps:A} passent par sa broche {pin}, plus que les {most:A} qu'elle supporte."
+amps_near = "{part} : {amps:A} passent par sa broche {pin}, tout près des {most:A} qu'elle supporte."
+contact = "{part} : {amps:A} passent par son contact {pin}, prévu pour {most:A}."
+contact_near = "{part} : {amps:A} passent par son contact {pin}, tout près des {most:A} prévus."
+watts = "{part} dégage {watts:W}, plus que les {most:W} qu'il supporte."
+watts_near = "{part} dégage {watts:W}, tout près des {most:W} qu'il supporte."
+bypass_missing = "{part} : pas de condensateur de {least:F} entre {pin} et {ref} ; la puce pourrait s'arrêter ou redémarrer seule."
+bypass_far = "{part} : il faut {least:F} à {within:mm} au plus de chaque broche {pin} ; le condensateur le plus proche qui suffit est à {closest:mm}."
+near_far = "{part} : {other} est à {far:mm} de sa broche {pin} ; il faut {most:mm} au plus."
+floating = "{part} : sa broche {pin} n'est reliée à rien ; son état serait au hasard."
+pull_missing = "{part} : pas de résistance entre {pin} et {ref} ; il en faut une de {low:ohm} à {high:ohm}."
+pull_value = "{part} : {ohms:ohm} entre {pin} et {ref} ; il faut de {low:ohm} à {high:ohm}."
+listens = "{part} : ce qui est relié à sa broche {pin} peut l'empêcher de recevoir un nouveau programme par son câble ; prendre une autre broche, ou la tirer vers le haut par une résistance."
+use_unconnected = "{part} : {function} est donné à la broche {pin}, qui n'est reliée à rien."
+use_unknown = "{part} : on ne sait pas ce que la broche {pin} peut faire ; {function} n'a pas été vérifié."
+use_impossible = "{part} : la broche {pin} ne peut pas être {function} ; elle peut être {choice}."
+use_twice = "{part} : {function} est donné aux broches {other} et {pin}."
+island = "{count} plot(s) ne touchent aucun cuivre de leur liaison : {pins}."
+drop = "Le cuivre de {net} fait perdre {volts:V} pour {amps:A} ; {most:V} au plus seraient mieux."
+board_warm = "Au pire, si tout force longtemps, la carte monte à {heat:C} : la laisser à l'air et ne pas la toucher à ce moment-là."
+board_hot = "La carte monte à {heat:C} : trop chaud."
+junction_warm = "{part} : {heat:C} au cœur de la puce pour {watts:W}, {most:C} au plus."
+junction_hot = "{part} : {heat:C} au cœur de la puce pour {watts:W}, plus que {most:C}."
+pin_forgotten = "{count} broche(s) reliée(s) à rien : {pins}."
+overlap = "{part} et {other} sont l'un sur l'autre."
+unrouted = "{count} liaison(s) n'ont pas pu être tracées."
+broken_rule = "Règle de dessin enfreinte {count} fois : {rule}. {detail}"
+too_close = "{part} et {other} sont à {gap:mm} l'un de l'autre ; les machines de {house} demandent {least:mm}."
+courtyard = "Pièces proches, {gap:mm} au moins entre elles, à surveiller à l'assemblage : {pairs}."
+name_lost = "Le nom de {part} n'a pas trouvé de place sur la carte."
+way_lost = "Rien d'imprimé sur la carte ne dit dans quel sens brancher {part}."
+solid_none = "La vue en 3D n'a pas pu être faite : {why}."
+name_short = "Noms trop longs pour la carte, imprimés sous leur repère : {pairs}."
+small = "La carte fait {width:mm} × {height:mm} ; {house} ne fabrique rien sous {least:mm}."
+large = "La carte fait {width:mm} × {height:mm} ; {house} ne fabrique rien au-dessus de {most:mm}."
+small_assembly = "La carte fait {width:mm} × {height:mm} ; {house} n'assemble rien sous {least:mm} à l'unité : la commander en panneau."
+thickness = "{house} assemble des cartes de {thinnest:mm} à {thickest:mm} ; celle-ci fait {thick:mm}."
+two_sides = "Il y a des composants sur les deux faces : {house} demande son assemblage complet, plus cher que l'ordinaire."
+turn_unknown = "Sur la page de la commande, regarder d'abord le sens de {parts} : personne n'a dit comment {house} les dessine."
+bottom_turns = "Composants sous la carte ({parts}) : vérifier leur sens sur l'image de la commande."
+no_number = "{part} ({value}) n'a pas de numéro de pièce : {house} ne le posera pas."
+hand_work = "À souder à la main : {parts}."
+stock_unread = "{count} pièce(s) pas encore cherchée(s) dans le stock de {house} : {numbers}."
+stock_none = "{part} ({number}) : il n'y en a plus chez {house}."
+stock_low = "{part} ({number}) : il n'en reste que {stock} chez {house}."
+stock_old = "Le stock a été lu le {date} : le relire avant de commander."
+stock_package = "{part} ({number}) : {house} l'a en boîtier {found}, la carte attend {due}."
+holes_thin = "{count} trou(s) sous {least:mm} : {house} les fait payer en plus, et le prix donné ici ne les compte pas."
+holes_many = "{count} trous, pour {most} compris dans le prix : {house} fait payer les autres en plus."
+files_wrong = "Les fichiers du fabricant ne disent pas la même chose que la carte : {detail}."
+program_none = "Aucun programme n'existe pour la puce « {chip} »."
+program_line = "Le programme de la carte ne comprend pas la ligne « {line} » : {why}."
+program_far = "Le programme utilise la liaison {net}, qui n'arrive à aucune broche utile de {part}."
+program_large = "La carte en dit trop à son programme : {size} octets, pour {room} au plus."
+program_twice = "Le programme donne deux rôles à la liaison {net} : {for}."
+program_idle = "{count} liaison(s) arrivent au microcontrôleur sans que son programme s'en serve : {nets}."
+trial_failed = "Le programme doit {what}, et l'essai sur la puce simulée montre autre chose : {seen}."
+
+[firmware]
+tried = "essayé sur une puce simulée, {count} contrôles réussis"
+failed = "essayé sur une puce simulée, {wrong} contrôle(s) manqué(s) sur {count}"
+untried = "écrit, pas essayé"
+unread = "pas essayé, il ne correspond pas à la carte"
+
+[tried]
+runs = "tourner jusqu'au bout"
+name = "dire à l'ordinateur le nom de la carte"
+understood = "comprendre ce que la carte lui dit"
+supply = "mesurer juste {on} même si sa propre tension varie"
+text = "comprendre tout ce que la carte lui dit"
+quiet = "laisser les servos sans courant tant que rien n'est demandé"
+reports = "donner des nouvelles de la carte à temps"
+measures = "mesurer juste {on}"
+hears = "entendre le capteur {on}"
+feels = "sentir les mouvements du robot ({on})"
+memory = "garder de la mémoire libre"
+power = "donner le courant avant les ordres"
+"one by one" = "démarrer les servos l'un après l'autre"
+"on time" = "amener les servos à leur angle à temps"
+moves = "amener {on} à l'angle demandé"
+"nowhere else" = "ne rien envoyer ailleurs que sur les prises des servos"
+limits = "arrêter les servos à leurs angles permis"
+stops = "couper le courant pour {on}"
+"starts again" = "repartir après {on}, une fois qu'on le lui dit"
+noise = "ignorer un message abîmé"
+trims = "garder le réglage de {on} après un redémarrage"
+loader = "accepter un nouveau programme"
+stays = "tenir la position quand l'ordinateur se tait"
+"let go" = "relâcher les servos après un long silence"
+hangs = "couper le courant si le programme se bloque"
+speaks = "parler à un appareil branché sur {on}"
+nobody = "dire quand personne ne répond sur {on}"
+frees = "continuer quand un appareil bloque les fils de {on}, puis les reprendre"
+
+[price]
+lot = "{total} pour {boards} cartes"
+sent = "livraison en {country} et taxes comprises"
+there = "à l'usine, sans le port ni les taxes"
+boards = "{boards} cartes"
+parts = "Composants"
+bare = "Cartes nues, finition {finish}"
+assembly = "Montage des composants"
+shipping = "Port, {carrier}, {days} jours au plus"
+customs = "Droits de douane"
+taxes = "TVA"
+total = "**Total, à l'usine**"
+total_sent = "**Total, livré en {country}**"
+each = "Soit, par carte"
+over = "\nLa commande vaut trop pour les droits de douane simplifiés : ils s'ajoutent à ce total, avec les frais du transporteur."
+
+[guide]
+file = "COMMANDER.md"
+page = """
+# Commander la carte {board}
+
+**{verdict}**
+
+{checks}
+{solve}{look}{cost}{apart}## Les fichiers
+
+{view}- `{gerbers}` : la carte elle-même, à donner telle quelle.
+- `{bom}` : la liste des composants.
+- `{cpl}` : la place de chaque composant.
+- `{kicad}` : la même carte, à ouvrir avec KiCad si quelqu'un veut regarder de plus près.
+- `{top}` : la carte telle qu'elle arrive, avec les noms imprimés : où brancher quoi.
+- `images/` : la même vue de dessous, et une image par couche de cuivre.
+{program}
+{house}
+## Quand la carte arrive
+
+1. La comparer à `{top}` : aucun composant absent, aucun de travers.
+{hand}{start}"""
+view = """- `{view}` : la carte en 3D, à ouvrir dans un navigateur : la tourner, voir ses pistes, lire le nom de chaque pièce.
+"""
+program = """- `{file}` : le programme de la carte, {state}.
+- `{tool}` : de quoi lui parler depuis un Raspberry Pi, un Jetson ou un ordinateur.
+"""
+talk = """4. Lui parler : installer `python3-serial` (`sudo apt install python3-serial`), puis lancer `python3 {tool}`, qui montre ce que la carte mesure.{move}{scan} Le début du fichier dit comment s'en servir dans un programme.
+"""
+move = " `python3 {tool} {example}` envoie un servo à 30 degrés."
+scan = " Un écran, un capteur de distance ou un autre module I2C se branche sur {plugs} : `python3 {tool} --scan` le trouve, et les programmes Python déjà publiés pour lui marchent sans rien y changer."
+solve = """
+
+## À régler d'abord
+
+{lines}
+"""
+look = """
+
+## Bon à savoir
+
+{lines}
+"""
+cost = """
+
+## Le prix
+
+{table}
+
+Calculé avec les tarifs publiés. Le prix que la page montre avant tout paiement est le seul qui compte.
+"""
+hand = """   Souder à la main ce que le fabricant ne pose pas : {parts}.
+"""
+apart = """
+
+## À acheter à part
+
+{lines}
+"""
+
+# La première mise en route, selon la façon dont le programme entre dans la puce.
+[guide.start]
+none = """
+2. La première fois, ne brancher que son câble vers l'ordinateur. Un voyant doit s'allumer et rien ne doit chauffer.
+3. Lui donner son programme, puis brancher le reste, un câble à la fois.
+"""
+uf2 = """
+2. Lui donner son programme, sans rien brancher d'autre : garder appuyé le bouton du microcontrôleur, brancher son câble à l'ordinateur, puis relâcher. Un lecteur apparaît, comme une clé USB : y glisser `{file}`. Le lecteur disparaît, le programme est en place.
+3. Un voyant doit alors s'allumer ou clignoter, et rien ne doit chauffer. Brancher ensuite le reste, un câble à la fois.
+"""
+bin = """
+2. Lui donner son programme, sans rien brancher d'autre : garder appuyé le bouton BOOT de la carte, brancher son câble à l'ordinateur, puis relâcher. Lancer ensuite `dfu-util -a 0 -s {address:#010x}:leave -D {file}`.
+3. Un voyant doit alors s'allumer ou clignoter, et rien ne doit chauffer. Brancher ensuite le reste, un câble à la fois.
+"""
+
+[guide.JLCPCB]
+page = """
+## Commander chez JLCPCB
+
+Le prix s'affiche avant tout paiement. Les mots entre guillemets sont ceux de la page, en anglais.
+
+1. Ouvrir <https://cart.jlcpcb.com/quote> et déposer `{gerbers}` sur « Add gerber file ». La page lit la taille : {width:mm} × {height:mm}, {layers} couches.
+2. Laisser tout comme c'est, sauf : « PCB Thickness » {thickness:mm} ; « Min via hole size/diameter » {via} ; « Surface Finish » {finish} ; « Confirm Production file » Yes.
+3. Activer « PCB Assembly » : « PCBA Type » {service} ; « Assembly Side » {side} ; « PCBA Qty » {fewest} suffit pour un premier essai ; « Confirm Parts Placement » Yes.
+4. Appuyer sur « Next », puis donner `{bom}` et `{cpl}`.
+5. Chaque ligne de la liste doit avoir une pièce trouvée. Environ {parts} de pièces pour {boards} cartes, avant les frais du fabricant.
+6. La page suivante montre les composants sur la carte : comparer avec `{top}`. Le petit point d'une puce doit être du côté de sa broche 1. En cas de doute, demander à Claude avec une capture de l'écran.
+7. Le paiement ne se fait que là, par toi.
+"""
+
+# La carte en trois dimensions.
+[view]
+size = "{width:mm} × {height:mm}, {layers} couches, {parts} composants"
+wait = "La carte arrive…"
+lost = "La vue en 3D n'a pas pu s'ouvrir. Il lui faut Internet et un navigateur récent."
+top = "Dessus"
+bottom = "Dessous"
+parts = "Composants"

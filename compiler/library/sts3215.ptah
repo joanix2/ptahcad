@@ -1,0 +1,15 @@
+// @label Servomoteur série Feetech STS3215
+// @category Actionneurs
+// @source Fiche Feetech (19,5 kgf·cm et 2,5 A sous 7,4 V) ; vis et axe relevés sur le modèle 3D de SO-ARM100
+// @note Bus série et retour de position. Se visse par la face de l'axe.
+import catalog.servos
+
+let sts3215_data = servos.sts3215()
+let sts3215_envelope = sts3215_data.body
+
+component sts3215 {
+    material = lumped(sts3215_data.mass)
+    geometry = sts3215_envelope
+    interface sts3215_mount = mount(axis = (0, 0, -1))
+    interface sts3215_shaft = output(origin = (sts3215_data.shaft_x, 0mm, sts3215_data.face_z))
+}

@@ -1,0 +1,56 @@
+// Catalogue of sensors. Boards lie on z = 0, centred, looking towards +Z, +Y up.
+
+// Raspberry Pi Camera Module v2, mechanical drawing: 25 x 23.86 mm, holes of
+// 2.2 mm, 21 x 12.5 mm apart. The ribbon connector is under the lower edge.
+fn camera_holes() = [(-10.5mm, 9.43mm), (10.5mm, 9.43mm), (-10.5mm, -3.07mm), (10.5mm, -3.07mm)]
+fn rpi_camera_v2() = {
+    name = "Raspberry Pi Camera v2",
+    body = union(
+        difference(translate(box(25mm, 23.86mm, 1mm), (0mm, 0mm, 0.5mm)),
+                   [translate(cylinder(1.1mm, 3mm), (h[0], h[1], 0mm)) for h in camera_holes()]),
+        translate(box(8.5mm, 8.5mm, 3mm), (0mm, 2.5mm, 2.5mm)),
+        translate(cylinder(3.7mm, 2.1mm), (0mm, 2.5mm, 5.05mm)),
+        translate(box(21mm, 5.5mm, 2.8mm), (0mm, -9.18mm, -1.4mm))
+    ),
+    mass = 3g, width = 25mm, height = 23.86mm, holes = camera_holes(), power = 1W, estimated = "power",
+}
+
+// Raspberry Pi Camera Module 3, product brief: 25 x 24 mm board with the holes of
+// the v2, 11.5 mm deep (12.4 mm for the wide lens), Sony IMX708 of 4608 x 2592
+// pixels of 1.4 um, motorised focus. `lens` is the height of the front of the lens
+// above z = 0. Estimated: power, the split of the depth between lens and connector.
+fn rpi_camera_3_body(lens: Length) -> Solid = union(
+    difference(translate(box(25mm, 23.86mm, 1mm), (0mm, 0mm, 0.5mm)),
+               [translate(cylinder(1.1mm, 3mm), (h[0], h[1], 0mm)) for h in camera_holes()]),
+    translate(box(10.5mm, 10.5mm, lens - 3mm), (0mm, 2.5mm, (lens - 1mm) / 2)),
+    translate(cylinder(3.7mm, 4mm), (0mm, 2.5mm, lens - 2mm)),
+    translate(box(21mm, 5.5mm, 2.8mm), (0mm, -9.18mm, -1.4mm))
+)
+fn rpi_camera_3() = {
+    name = "Raspberry Pi Camera Module 3",
+    body = rpi_camera_3_body(8.7mm), mass = 4g, width = 25mm, height = 23.86mm,
+    holes = camera_holes(), power = 1W, lens = 8.7mm, lens_y = 2.5mm,
+    focal = 4.74mm, f_number = 1.8, pixel = 1.4um, pixels = (4608, 2592),
+    fov_h = 66deg, fov_v = 41deg, focus_min = 100mm, estimated = "power, lens",
+}
+fn rpi_camera_3_wide() = {
+    name = "Raspberry Pi Camera Module 3 Wide",
+    body = rpi_camera_3_body(9.6mm), mass = 4g, width = 25mm, height = 23.86mm,
+    holes = camera_holes(), power = 1W, lens = 9.6mm, lens_y = 2.5mm,
+    focal = 2.75mm, f_number = 2.2, pixel = 1.4um, pixels = (4608, 2592),
+    fov_h = 102deg, fov_v = 67deg, focus_min = 50mm, estimated = "power, lens",
+}
+
+// Straight bar load cell of 5 kg (TAL220 and its copies): 80 x 12.7 x 12.7 mm, two M4 and two
+// M5 holes 15 mm apart, +-0.05 % of 5 kg and as much creep in 3 minutes, bridge of 1000 ohm,
+// 120 % safe overload (data sheet). The 1 kg cell has the same size. Frame: bar along X, on
+// z = 0, M5 end (held) at -X, M4 end (loaded) at +X. Estimated: holes from the ends, mass, sag.
+fn load_cell_5kg() = {
+    name = "Capteur de poids 5 kg",
+    body = difference(translate(box(80mm, 12.7mm, 12.7mm), (0mm, 0mm, 6.35mm)), concat(
+        [translate(cylinder(2.5mm, 40mm), (x, 0mm, 0mm)) for x in [-35mm, -20mm]],
+        [translate(cylinder(2mm, 40mm), (x, 0mm, 0mm)) for x in [20mm, 35mm]],
+        [translate(rotate(cylinder(5.4mm, 40mm), 90deg, X), (x, 0mm, 6.35mm)) for x in [-5mm, 5mm]])),
+    mass = 30g, length = 80mm, width = 12.7mm, depth = 12.7mm, held = [-35mm, -20mm], loaded = [20mm, 35mm],
+    range = 5000g, error = 2.5g, sag = 0.4mm, estimated = "holes, mass, sag",
+}

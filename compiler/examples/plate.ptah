@@ -1,0 +1,22 @@
+// Validation case 1 (brief §18): 40 x 20 x 3 mm plate with two through holes 30 mm apart.
+// Primitives are centred on the origin, so the holes sit at x = ±spacing/2.
+module examples.plate
+
+param width: Length = 40mm in [20mm, 200mm]
+param height: Length = 20mm
+param thickness: Length = 3mm
+param hole_diameter: Length = 3mm
+param spacing: Length = 30mm
+
+let hole = cylinder(radius = hole_diameter / 2, height = thickness)
+
+assert holes_fit: spacing + hole_diameter < width
+
+part plate {
+    let body = box(width, height, thickness)
+    geometry = difference(
+        body,
+        translate(hole, (-spacing / 2, 0mm, 0mm)),
+        translate(hole, (spacing / 2, 0mm, 0mm))
+    )
+}

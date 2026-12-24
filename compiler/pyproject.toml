@@ -1,0 +1,167 @@
+[project]
+name = "ptahcad-compiler"
+version = "0.1.0"
+description = "Declarative compiler for parametric mechanical parts and robotic assemblies"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "lark>=1.2,<2",
+]
+
+[project.optional-dependencies]
+# Symbolic export of typed expressions (milestone 1) and constraint solving (milestone 3).
+symbolic = ["sympy>=1.13"]
+# CAD backend (milestone 2). Not required to parse or type-check programs.
+cad = ["build123d>=0.9"]
+# Constraint solving with unsat cores (LINK-001).
+solve = ["z3-solver>=4.13"]
+# Physics simulation of exported MJCF models (milestone 5).
+sim = ["mujoco>=3.2"]
+# Generative design: voxel FEM, BESO, smoothed surface (ADR-020).
+topo = ["numpy>=1.26", "scipy>=1.13", "pyamg>=5.2", "scikit-image>=0.24", "manifold3d>=3.0"]
+# Electronics (ADR-033, ADR-036): simulation, copper, and the placer, run as WebAssembly; the
+# serial port of a board.
+pcb = [
+    "numpy>=1.26",
+    "scipy>=1.13",
+    "threadpoolctl>=3.5",
+    "pyamg>=5.2",
+    "scikit-image>=0.24",
+    "wasmtime>=40",
+    "pyserial>=3.5",
+]
+# Constrained sketches (milestone 6). GPL-3.0: optional, see ADR-016.
+sketch = ["python-solvespace>=3.0.8"]
+
+[project.scripts]
+ptahcad = "ptahcad.cli:main"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "pytest>=8",
+    "hypothesis>=6.100",
+    "coverage[toml]>=7.5",
+    "pre-commit>=3.7",
+    "pip-audit>=2.7",
+    "import-linter>=2.0",
+    "sympy>=1.13",
+]
+tools = [
+    "graphifyy[mcp]>=0.9",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ptahcad"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["docs"]
+
+[tool.ruff.per-file-target-version]
+# Given with each board: it runs on the Python of a Jetson or of a Raspberry Pi.
+"src/ptahcad/electronics/ptahcad_board.py" = "py38"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PT", "N", "C4", "PIE", "RET", "PL"]
+ignore = [
+    "PLR0911",  # dispatch functions over AST node kinds naturally have many returns
+    "PLR0912",
+    "PLR0913",
+    "PLR2004",  # magic values are fine in tests and unit tables
+    "RUF001",   # µ is a legitimate unit symbol
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR0915"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = [
+    "sympy", "sympy.*", "z3", "z3.*", "OCP", "OCP.*", "mujoco", "mujoco.*", "serial", "serial.*",
+    "threadpoolctl",
+]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Numerical stack of the topo extra (ADR-020): no type information shipped.
+module = ["scipy", "scipy.*", "pyamg", "pyamg.*", "manifold3d", "skimage", "skimage.*", "torch", "torch.*"]
+ignore_missing_imports = true
+follow_untyped_imports = false
+
+[[tool.mypy.overrides]]
+# Tracing the outline of a mask: skimage ships its code without types.
+module = ["ptahcad.electronics.raster"]
+disallow_untyped_calls = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers"]
+markers = [
+    "integration: crosses several compiler stages",
+    "e2e: runs the command-line interface as a subprocess",
+]
+
+[tool.coverage.run]
+source = ["ptahcad"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise AssertionError", "assert_never"]
+
+[tool.importlinter]
+root_package = "ptahcad"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Compiler stages are layered (later stages may import earlier ones, never the reverse)"
+type = "layers"
+layers = [
+    "ptahcad.cli",
+    "ptahcad.api",
+    "ptahcad.electronics",
+    "ptahcad.sim | ptahcad.topology | ptahcad.circuit",
+    "ptahcad.assembly",
+    "ptahcad.ir",
+    "ptahcad.backends",
+    "ptahcad.sketch | ptahcad.laser | ptahcad.pcb",
+    "ptahcad.constraints | ptahcad.geometry",
+    "ptahcad.symbolic",
+    "ptahcad.semantic",
+    "ptahcad.syntax",
+    "ptahcad.units",
+    "ptahcad.diagnostics",
+]
+
+[[tool.importlinter.contracts]]
+name = "Syntax and semantic layers stay free of backends and solvers"
+type = "forbidden"
+source_modules = ["ptahcad.syntax", "ptahcad.semantic", "ptahcad.units", "ptahcad.diagnostics", "ptahcad.geometry", "ptahcad.pcb"]
+forbidden_modules = ["build123d", "OCP", "sympy", "z3", "networkx", "mujoco", "python_solvespace"]
+
+[[tool.importlinter.contracts]]
+name = "System IR is independent of the DSL front-end and of CAD/solver backends"
+type = "forbidden"
+source_modules = ["ptahcad.ir"]
+forbidden_modules = ["ptahcad.syntax", "ptahcad.semantic", "ptahcad.symbolic", "ptahcad.api", "ptahcad.cli", "build123d", "OCP", "sympy", "z3", "networkx", "mujoco", "python_solvespace"]

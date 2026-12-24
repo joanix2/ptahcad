@@ -1,0 +1,49 @@
+// Milestone 6: a lid knob printed in PLA, revolved from a constrained sketch.
+// The stem goes through the hole of the lid; the cap is a spherical dome.
+// The sketch is in the XZ plane: sketch x is the radius, sketch y the height.
+module examples.handle
+
+param hole_diameter: Length = 4mm
+param clearance: Length = 0.2mm
+param lid_thickness: Length = 3mm
+param knob_radius: Length = 12mm
+param rim_height: Length = 4mm
+param dome_radius: Length = 14mm
+
+sketch knob_profile {
+    let stem_radius = hole_diameter / 2 - clearance / 2
+
+    point o = (0mm, 0mm)
+    point s1 = (2mm, 0mm)
+    point s2 = (2mm, 4mm)
+    point b1 = (12mm, 4mm)
+    point b2 = (12mm, 8mm)
+    point c = (0mm, 0mm)
+    point top = (0mm, 15mm)
+
+    edge base = line(o, s1)
+    edge stem = line(s1, s2)
+    edge underside = line(s2, b1)
+    edge rim = line(b1, b2)
+    edge dome = arc(c, b2, top)
+    edge axis = line(top, o)
+
+    constrain o.x == 0mm
+    constrain o.y == 0mm
+    constrain c.x == 0mm
+    constrain horizontal(base)
+    constrain vertical(stem)
+    constrain horizontal(underside)
+    constrain vertical(rim)
+    constrain vertical(axis)
+    constrain length(base) == stem_radius
+    constrain length(stem) == lid_thickness + 1mm
+    constrain b1.x == knob_radius
+    constrain length(rim) == rim_height
+    constrain radius(dome) == dome_radius
+}
+
+part knob {
+    material = PLA
+    geometry = revolve(knob_profile, 360deg)
+}

@@ -1,0 +1,51 @@
+// EXP-001 in the DSL: two SG90 servos and two printed links.
+// Servo dimensions are an illustrative envelope, not datasheet values.
+// No position is written in the assembly: each instance is placed by its mates.
+module examples.two_servo_arm
+
+param servo_length: Length = 22.5mm
+param servo_width: Length = 12.2mm
+param servo_height: Length = 22.7mm
+param shaft_offset: Length = 5.9mm   // shaft axis to the nearest end of the body
+param spline_height: Length = 4mm
+param link_length: Length = 80mm
+param link_width: Length = 10mm
+param wall: Length = 3mm
+
+let shaft_x = servo_length / 2 - shaft_offset
+
+component sg90 {
+    material = lumped(9g)   // catalogue mass of an SG90
+    geometry = translate(box(servo_length, servo_width, servo_height), (0mm, 0mm, servo_height / 2))
+    interface mount = mount(axis = (0, 0, -1))
+    interface shaft = output(origin = (shaft_x, 0mm, servo_height + spline_height))
+}
+
+part link1 {
+    material = PLA
+    // Carries the elbow servo so that its shaft lies link_length from the bore.
+    geometry = translate(
+        box(link_length + link_width, link_width, wall),
+        (link_length / 2, 0mm, wall / 2)
+    )
+    interface bore = bore(axis = (0, 0, -1))
+    interface seat = mount(origin = (link_length - shaft_x, 0mm, wall))
+}
+
+part link2 {
+    material = PLA
+    geometry = translate(box(link_length, link_width, wall), (link_length / 2 - link_width / 2, 0mm, wall / 2))
+    interface bore = bore(axis = (0, 0, -1))
+    interface tip = mount(origin = (link_length - link_width / 2, 0mm, wall))
+}
+
+assembly arm {
+    instance base = sg90
+    instance l1 = link1
+    instance elbow = sg90
+    instance l2 = link2
+    ground base.mount
+    joint shoulder = revolute(base.shaft, l1.bore, (-90deg, 90deg))
+    joint elbow_mount = fixed(l1.seat, elbow.mount)
+    joint elbow = revolute(elbow.shaft, l2.bore, (-120deg, 120deg))
+}

@@ -1,0 +1,14 @@
+// @label Raspberry Pi 4 modèle B
+// @category Électronique
+// @source Plan mécanique Raspberry Pi 4B : 85 × 56 mm, trous Ø 2,7 mm (M2.5) à 3,5 mm des bords, entraxe 58 × 49 mm
+// @note Connecteurs résumés par leur encombrement (USB/Ethernet ~16 mm de haut).
+import catalog.computers
+
+let rpi4_data = computers.raspberry_pi_4()
+let rpi4_envelope = rpi4_data.body
+
+component raspberry_pi_4 {
+    material = lumped(rpi4_data.mass)
+    geometry = rpi4_envelope
+    interface rpi4_mount = mount(axis = (0, 0, -1))
+}

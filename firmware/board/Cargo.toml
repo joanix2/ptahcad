@@ -1,0 +1,37 @@
+[package]
+name = "ptahcad-board"
+description = "The program of a PtahCAD board, on its chip"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# One chip at a time.
+[features]
+rp2040 = ["dep:rp2040-hal", "dep:rp2040-boot2"]
+stm32f072 = ["dep:stm32-metapac", "dep:stm32-usbd", "stm32-metapac/stm32f072c8", "ptahcad-core/small"]
+
+[dependencies]
+# One processor at work, and no interrupts: this is all that keeps two things apart.
+cortex-m = { version = "0.7.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7.5"
+ptahcad-core = { path = "../core" }
+rp2040-boot2 = { version = "0.3.0", optional = true }
+rp2040-hal = { version = "=0.12.0", features = ["rt", "disable-intrinsics"], optional = true }
+stm32-metapac = { version = "=21.0.0", optional = true }
+stm32-usbd = { version = "0.8.0", optional = true }
+usb-device = "0.3.2"
+usbd-serial = "0.2.2"
+critical-section = "1.2"
+heapless.workspace = true
+
+[build-dependencies]
+stm32-metapac = { version = "=21.0.0", default-features = false, features = ["metadata"], optional = true }
+
+[[bin]]
+name = "ptahcad-board"
+test = false
+bench = false
+
+[lints]
+workspace = true

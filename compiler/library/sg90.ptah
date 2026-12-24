@@ -1,0 +1,15 @@
+// @label Servomoteur SG90
+// @category Actionneurs
+// @source Fiche TowerPro SG90 ; cotes reprises de l'ancien ptahcad (servo_main)
+// @note Corps 22,5 × 11,8 × 22,7 mm, pattes à 15,9 mm du bas. 9 g, 0,18 N·m. Courant de blocage à vérifier.
+import catalog.servos
+
+let sg90_data = servos.sg90()
+let sg90_envelope = sg90_data.body
+
+component sg90 {
+    material = lumped(sg90_data.mass)
+    geometry = sg90_envelope
+    interface sg90_mount = mount(axis = (0, 0, -1))
+    interface sg90_shaft = output(origin = (sg90_data.shaft_x, 0mm, sg90_data.face_z))
+}

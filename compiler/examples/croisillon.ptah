@@ -1,0 +1,80 @@
+// Two laser-cut plates that slot into each other at right angles, no glue: each plate
+// carries a slot from one edge to its middle, and the slots meet (a cross-halving
+// joint, as in cardboard furniture).
+//   ptahcad build examples/croisillon.ptah --out build/croisillon
+// writes plaque_a and plaque_b (STEP, STL), croisillon.svg (cut sheet, kerf compensated)
+// and croisillon.json.
+module examples.croisillon
+
+// Material and machine
+param t: Length = 4mm                          // plate thickness
+param fit: Length = 0.2mm in [0mm, 0.4mm]      // total clearance in the slots
+param kerf: Length = 0.1mm
+param min_web: Length = 4mm                    // thinnest material allowed
+
+// Plates
+param w: Length = 120mm                        // width of each plate
+param h: Length = 80mm                         // height of each plate
+param r: Length = 5mm                          // corner radius
+param hole_d: Length = 20mm                    // a hole to hold it by
+param hole_y: Length = 15mm                    // from the edge to the centre of each hole
+
+let slot_w = t + fit
+let slot_len = h / 2
+let cut_h = 3 * t
+
+assert web_beside_slot: (w - slot_w) / 2 >= min_web
+assert web_above_hole: hole_y - hole_d / 2 >= min_web
+assert hole_clear_of_slot: w / 2 - slot_w / 2 - (w / 4 + hole_d / 2) >= min_web
+
+// A rounded rectangle w x h, t thick, centred on the origin in the XY plane.
+fn plate(w: Length, h: Length, r: Length, t: Length) = union(
+    box(w - 2 * r, h, t),
+    box(w, h - 2 * r, t),
+    translate(cylinder(radius = r, height = t), (w / 2 - r, h / 2 - r, 0mm)),
+    translate(cylinder(radius = r, height = t), (r - w / 2, h / 2 - r, 0mm)),
+    translate(cylinder(radius = r, height = t), (w / 2 - r, r - h / 2, 0mm)),
+    translate(cylinder(radius = r, height = t), (r - w / 2, r - h / 2, 0mm))
+)
+// The slot of each plate, from its top edge (A) or its bottom edge (B) to its middle,
+// and the two holes near the edge opposite.
+let slot_top = translate(box(slot_w, slot_len + 1mm, cut_h), (0mm, h / 2 - (slot_len - 1mm) / 2, 0mm))
+let slot_bottom = translate(box(slot_w, slot_len + 1mm, cut_h), (0mm, (slot_len - 1mm) / 2 - h / 2, 0mm))
+let holes_low = union(
+    translate(cylinder(radius = hole_d / 2, height = cut_h), (w / 4, hole_y - h / 2, 0mm)),
+    translate(cylinder(radius = hole_d / 2, height = cut_h), (-w / 4, hole_y - h / 2, 0mm))
+)
+let holes_high = union(
+    translate(cylinder(radius = hole_d / 2, height = cut_h), (w / 4, h / 2 - hole_y, 0mm)),
+    translate(cylinder(radius = hole_d / 2, height = cut_h), (-w / 4, h / 2 - hole_y, 0mm))
+)
+
+// x across, y up, t along z. A has its slot from the top, B from the bottom.
+part plaque_a {
+    material = density(0.7g/cm^3)                // plywood
+    geometry = difference(plate(w, h, r, t), slot_top, holes_low)
+    interface floor = mount(origin = (0mm, -h / 2, 0mm), axis = (0, -1, 0))
+    interface cross = mount(axis = (0, 0, 1))
+}
+
+part plaque_b {
+    material = density(0.7g/cm^3)
+    geometry = difference(plate(w, h, r, t), slot_bottom, holes_high)
+    interface cross = mount(axis = (1, 0, 0))
+}
+
+// Assembled: B turned a quarter turn about the vertical axis, its slot over A's.
+assembly croix {
+    instance a = plaque_a
+    instance b = plaque_b
+    ground a.floor
+    joint halving = fixed(a.cross, b.cross)
+}
+
+laser_cut croisillon {
+    parts = [plaque_a, plaque_b]
+    thickness = t
+    kerf = kerf
+    sheet = (300mm, 200mm)
+    gap = 5mm
+}

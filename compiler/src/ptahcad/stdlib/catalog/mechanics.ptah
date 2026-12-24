@@ -1,0 +1,53 @@
+// Catalogue of motors and bearings that are not servos.
+
+// NEMA 17 stepper (NEMA ICS 16): 42.3 mm face at z = 0, body below, M3 holes 31
+// mm apart, 22 x 2 mm pilot, 5 mm shaft. The length of the body depends on the model.
+fn nema17(body: Length = 40mm, shaft: Length = 24mm) = {
+    name = "NEMA 17",
+    body = union(
+        difference(translate(box(42.3mm, 42.3mm, body), (0mm, 0mm, -body / 2)),
+                   [translate(cylinder(1.5mm, 10mm), (p[0] * 15.5mm, p[1] * 15.5mm, -4mm))
+                    for p in [(-1, -1), (1, -1), (-1, 1), (1, 1)]]),
+        translate(cylinder(11mm, 2mm), (0mm, 0mm, 1mm)),
+        translate(cylinder(2.5mm, shaft), (0mm, 0mm, shaft / 2))
+    ),
+    mass = 280g, shaft = shaft,
+}
+
+// STEPPERONLINE 17HS15-1504S-X1 (omc-stepperonline.com): 40 mm body, 5 x 24 mm shaft
+// with a 15 mm flat, 280 g, 1.5 A and 2.3 ohm per phase, 0.45 Nm of holding torque.
+// Coil A: black and green wires; coil B: red and blue.
+fn stepper_17hs15_1504s() = {
+    name = "STEPPERONLINE 17HS15-1504S-X1", body = nema17(40mm, 24mm).body, mass = 280g, shaft = 24mm,
+    holding = 450mNm, current = 1.5A, resistance = 2.3ohm,
+}
+
+// 28BYJ-48, 5 V: geared stepper (2048 steps per turn of the shaft), driven by an ULN2003.
+// Shaft on +Z at the origin, face at z = 0; the body is 8 mm off, on +X. Kiatronics drawing:
+// 28 x 19 mm, ears 35 mm apart, shaft of 5 x 10 mm with two flats 3 mm apart over its last
+// 6 mm (drawn as the core they leave at every angle, since the shaft turns in the body).
+// 34.3 mNm at least at 120 Hz, 50 ohm per phase, two on at a time in half steps.
+// Clones measured down to 27 ohm: `current` allows for it. Estimated: mass.
+fn stepper_28byj48() = {
+    name = "28BYJ-48 5 V",
+    body = union(
+        translate(cylinder(14mm, 19mm), (8mm, 0mm, -9.5mm)),
+        difference(union(concat([translate(box(7mm, 35mm, 0.9mm), (8mm, 0mm, -0.45mm))],
+                                [translate(cylinder(3.5mm, 0.9mm), (8mm, s * 17.5mm, -0.45mm)) for s in [-1, 1]])),
+                   [translate(cylinder(2.1mm, 5mm), (8mm, s * 17.5mm, 0mm)) for s in [-1, 1]]),
+        translate(box(17mm, 14.6mm, 16.2mm), (16.5mm, 0mm, -8.1mm)),
+        translate(cylinder(4.5mm, 1.5mm), (0mm, 0mm, 0.75mm)),
+        translate(cylinder(2.5mm, 4mm), (0mm, 0mm, 2mm)),
+        translate(cylinder(1.5mm, 6mm), (0mm, 0mm, 7mm))
+    ),
+    mass = 37g, shaft = 10mm, flat = 6mm, flats = 3mm, offset = 8mm, ears = 17.5mm,
+    torque = 34.3mNm, steps = 2048, v = 5V, current = 0.4A, estimated = "mass, current",
+}
+
+// A deep-groove ball bearing as a ring standing on z = 0.
+fn bearing(name: Text, bore: Length, outer: Length, width: Length, mass: Mass) = {
+    name = name, bore = bore, outer = outer, width = width, mass = mass,
+    body = translate(difference(cylinder(outer / 2, width), cylinder(bore / 2, width + 2mm)),
+                     (0mm, 0mm, width / 2)),
+}
+fn bearing_608() = bearing("608", 8mm, 22mm, 7mm, 12g)     // ISO 15

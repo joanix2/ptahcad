@@ -1,0 +1,462 @@
+// Integrated circuits and connectors for boards (ADR-024): one function per part,
+// returning a chip record of pcb.layout. Pin numbers come from the KiCad symbol
+// of the part (libraries 8.0), checked against the datasheet named here.
+// `facts` is what the datasheet asks (ADR-033): the voltages are those of the recommended
+// operating conditions when it gives them, else of the absolute maximum ratings.
+
+import pcb.layout as b
+import pcb.parts as pp
+import pcb.circuit as e
+import pcb.datasheet as d
+import pcb.stm32g474 as g474
+import pcb.stm32g431 as g431
+import pcb.stm32f072 as f072
+import pcb.rp2040 as rp
+import pcb.pico as pico
+
+// ---- interfaces ------------------------------------------------------------------
+// WCH CH343P, USB to serial up to 6 Mbit/s. With 4.7k to ground on DTR at power-up,
+// this pin becomes TNOW: high while sending, to drive a half-duplex bus. The modem
+// inputs are pulled up inside.
+fn ch343p() = b.chip("Package_DFN_QFN:VQFN-16-1EP_3x3mm_P0.5mm_EP1.8x1.8mm",
+    [("VIO", "1"), ("GND", "2,17"), ("VDD5", "3"), ("TXD", "4"), ("RXD", "5"), ("V3", "6"),
+     ("DP", "7"), ("DM", "8"), ("VBUS", "9"), ("NC_ACT", "10"), ("NC_DCD", "11"), ("TNOW", "12"),
+     ("NC_RTS", "13"), ("NC_DSR", "14"), ("NC_CTS", "15"), ("NC_RI", "16")],
+    pp.package(3mm, 3mm, 0.75mm), value = "CH343P", lcsc = "C2846043",
+    description = "USB to serial converter",
+    facts = concat(d.supply("VDD5", "GND", 4V, 5.5V), d.supply("VIO", "GND", 1.7V, 5.5V),
+                   [d.bypass("V3", "GND", 100nF, 5mm), d.volts("VBUS", "GND", 0V, 6.5V)]))
+
+// Two three-state buffers: A1 to Y1 when EN1 is low, A2 to Y2 when EN2 is high.
+fn buffer_2g241() = b.chip("Package_SO:VSSOP-8_2.3x2mm_P0.5mm",
+    [("EN1", "1"), ("A1", "2"), ("Y2", "3"), ("GND", "4"), ("A2", "5"), ("Y1", "6"), ("EN2", "7"), ("VCC", "8")],
+    pp.package(3.1mm, 2mm, 1mm), value = "SN74LVC2G241", lcsc = "C10430", mpn = "SN74LVC2G241DCUR",
+    description = "dual three-state buffer",
+    facts = concat(d.supply("VCC", "GND", 1.65V, 5.5V), [d.volts(p, "GND", 0V, 5.5V) for p in ["EN1", "A1", "A2", "EN2"]],
+                   [d.level(p) for p in ["EN1", "A1", "A2", "EN2"]], [d.amps(p, 32mA) for p in ["Y1", "Y2"]]))
+
+fn usblc6() = b.chip("Package_TO_SOT_SMD:SOT-23-6",
+    [("IO1", "1,6"), ("GND", "2"), ("IO2", "3,4"), ("VBUS", "5")],
+    pp.package(1.6mm, 2.9mm, 1.1mm), value = "USBLC6-2SC6", lcsc = "C7519", description = "USB ESD protection",
+    facts = [d.volts("VBUS", "GND", 0V, 5.25V, share = 1)])       // the most that a USB port gives
+
+// Nexperia 74HC595: eight outputs moved by three wires, as many chips in a row as one likes: `NEXT`
+// goes to the `SER` of the following one. The row is one device, `device`, whose outputs are Q0
+// to Q23: this chip has the eight that start at `first`; nothing follows the `last`. Every output does the same work: the
+// placer gives each net the one that crosses least, and the program reads it in the board.
+fn outputs() = ["Q0", "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q10", "Q11", "Q12", "Q13", "Q14", "Q15",
+                "Q16", "Q17", "Q18", "Q19", "Q20", "Q21", "Q22", "Q23"]
+fn hc595(device: Text, first: Scalar, last: Bool = false) = b.chip("Package_SO:SOIC-16_3.9x9.9mm_P1.27mm", concat(
+    [("GND", "8"), (if last then "NC_NEXT" else "NEXT", "9"), ("CLR", "10"), ("SHIFT", "11"), ("LATCH", "12"), ("OE", "13"), ("SER", "14"), ("VCC", "16")],
+    [(outputs()[first + i], ["15", "1", "2", "3", "4", "5", "6", "7"][i]) for i in range(8)]),
+    pp.package(6mm, 9.9mm, 1.6mm), value = "74HC595", lcsc = "C5947", mpn = "74HC595D,118",
+    description = "eight outputs on three wires", model = e.load("VCC", "GND", 0.1mA),
+    facts = concat(d.supply("VCC", "GND", 2V, 6V), [d.level(p) for p in ["CLR", "SHIFT", "LATCH", "OE", "SER"]],
+                   [d.piece(device), d.swing("GND", "VCC")], [d.can(outputs()[first + i], "OUT") for i in range(8)],
+                   [d.amps(outputs()[first + i], 25mA) for i in range(8)]))
+
+// Nexperia 74HC4051: joins one of its eight inputs to `OUT`, the one whose number S2 S1 S0 say:
+// eight voltages for one analog pin. As in the row of outputs, any input does the same work.
+fn inputs() = ["Y0", "Y1", "Y2", "Y3", "Y4", "Y5", "Y6", "Y7"]
+fn hc4051() = b.chip("Package_SO:SOIC-16_3.9x9.9mm_P1.27mm", concat(
+    [("OUT", "3"), ("OFF", "6"), ("VEE", "7"), ("GND", "8"), ("S2", "9"), ("S1", "10"), ("S0", "11"), ("VCC", "16")],
+    [(inputs()[i], ["13", "14", "15", "12", "1", "5", "2", "4"][i]) for i in range(8)]),
+    pp.package(6mm, 9.9mm, 1.6mm), value = "74HC4051", lcsc = "C9386", mpn = "74HC4051D,653",
+    description = "one voltage among eight", model = e.load("VCC", "GND", 0.1mA),
+    facts = concat(d.supply("VCC", "GND", 2V, 10V), [d.level(p) for p in ["OFF", "S0", "S1", "S2"]],
+                   [d.volts(p, "GND", -0.3V, 3.63V, share = 1) for p in inputs()], [d.can(p, "IN") for p in inputs()]))
+
+// ---- sensors ---------------------------------------------------------------------
+// `interrupt`: whether its INT1 pin tells something to somebody.
+fn lsm6ds3(interrupt: Bool = true) = b.chip("Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y",
+    [("SA0", "1"), ("SDX", "2"), ("SCX", "3"), (if interrupt then "INT1" else "NC_INT1", "4"), ("VDDIO", "5"), ("GND", "6,7"),
+     ("VDD", "8"), ("NC_INT2", "9"), ("NC1", "10"), ("NC2", "11"), ("CS", "12"), ("SCL", "13"), ("SDA", "14")],
+    pp.package(3mm, 2.5mm, 0.86mm), value = "LSM6DS3TR-C", lcsc = "C967633",
+    description = "IMU, accelerometer and gyroscope", model = e.load("VDD", "GND", 0.9mA),
+    facts = concat(d.supply("VDD", "GND", 1.71V, 3.6V), d.supply("VDDIO", "GND", 1.62V, 3.6V),
+                   [d.level(p) for p in ["SA0", "SDX", "SCX", "CS"]]))
+
+// Texas Instruments INA226: voltage up to 36 V and current through a shunt, over I2C.
+fn ina226() = b.chip("Package_SO:VSSOP-10_3x3mm_P0.5mm",
+    [("A1", "1"), ("A0", "2"), ("ALERT", "3"), ("SDA", "4"), ("SCL", "5"), ("VS", "6"), ("GND", "7"),
+     ("VBUS", "8"), ("INM", "9"), ("INP", "10")],
+    pp.package(3mm, 3mm, 1mm), value = "INA226AIDGSR", description = "current and voltage monitor",
+    facts = concat(d.supply("VS", "GND", 2.7V, 5.5V), [d.volts(p, "GND", 0V, 36V) for p in ["VBUS", "INP", "INM"]],
+                   [d.level(p) for p in ["A0", "A1"]]))
+
+// Texas Instruments INA180A3: gives 100 times the voltage between INP and INM, those of a small
+// resistor in a supply of up to 26 V (SBOS741). With 5 mohm, half a volt per ampere.
+fn ina180a3() = b.chip("Package_TO_SOT_SMD:SOT-23-5",
+    [("OUT", "1"), ("GND", "2"), ("INP", "3"), ("INM", "4"), ("VS", "5")],
+    pp.package(1.6mm, 2.9mm, 1.1mm), value = "INA180A3", lcsc = "C122882", mpn = "INA180A3IDBVR",
+    description = "current sense amplifier, x 100",
+    model = concat(e.load("VS", "GND", 0.26mA), [e.controlled("VS", "OUT", "INP", "INM", 0.1A / 1V), e.resistor("OUT", "GND", 1kohm)]),
+    facts = concat(d.supply("VS", "GND", 2.7V, 5.5V), [d.volts(p, "GND", -0.2V, 26V) for p in ["INP", "INM"]]))
+fn ina180a3_volts(i: Current, shunt: Resistance) -> Voltage = 100 * i * shunt
+
+// ---- microcontroller ---------------------------------------------------------------
+// ST STM32G474RET6: Cortex-M4F at 170 MHz, 512 kB, six serial ports, five 12-bit ADC,
+// USB without a crystal. Pins by port; the ones a board uses are named in its nets.
+// 60 mA: the core at full speed and its ports. A capacitor next to each supply pin, one for
+// the analog supply and one for its reference. 48 K/W: junction to air, for want of the board.
+fn stm32g474() = b.chip("Package_QFP:LQFP-64_10x10mm_P0.5mm", concat(
+    [("VDD", "1,16,32,48,64"), ("GND", "15,27,31,47,63"), ("VREF", "28"), ("VDDA", "29"), ("NRST", "7")],
+    [("PA0", "12"), ("PA1", "13"), ("PA2", "14"), ("PA3", "17"), ("PA4", "18"), ("PA5", "19"), ("PA6", "20"),
+     ("PA7", "21"), ("PA8", "42"), ("PA9", "43"), ("PA10", "44"), ("PA11", "45"), ("PA12", "46"),
+     ("PA13", "49"), ("PA14", "50"), ("PA15", "51")],
+    [("PB0", "24"), ("PB1", "25"), ("PB2", "26"), ("PB3", "56"), ("PB4", "57"), ("PB5", "58"), ("PB6", "59"),
+     ("PB7", "60"), ("PB8", "61"), ("PB9", "62"), ("PB10", "30"), ("PB11", "33"), ("PB12", "34"),
+     ("PB13", "35"), ("PB14", "36"), ("PB15", "37")],
+    [("PC0", "8"), ("PC1", "9"), ("PC2", "10"), ("PC3", "11"), ("PC4", "22"), ("PC5", "23"), ("PC6", "38"),
+     ("PC7", "39"), ("PC8", "40"), ("PC9", "41"), ("PC10", "52"), ("PC11", "53"), ("PC12", "54"),
+     ("PC13", "2"), ("PC14", "3"), ("PC15", "4"), ("PD2", "55"), ("PF0", "5"), ("PF1", "6")]),
+    pp.package(12mm, 12mm, 1.5mm), value = "STM32G474RET6", lcsc = "C521608",
+    description = "microcontroller, Cortex-M4F 170 MHz", model = e.load("VDD", "GND", 60mA),
+    facts = concat(d.supply("VDD", "GND", 1.71V, 3.6V, within = 6mm), d.supply("VDDA", "GND", 1.71V, 3.6V, 1uF, 10mm),
+                   [d.volts("VREF", "GND", 2V, 3.6V), d.amps("VDD", 150mA), d.heat(48K/W, 105degC),
+                    d.bypass("NRST", "GND", 100nF, 25mm), d.level("PB8"), d.swing("GND", "VDD")],
+                   // 4 V is what every pin bears, on or off; those that bear 5 V only do when it is on.
+                   [d.volts(t[0], "GND", -0.3V, 4V, share = 1) for t in g474.table()], g474.functions()))
+
+// ST STM32G431CBT6: the small sister, same core, 128 kB, in 48 pins, for a third of the price.
+// It has the timers of a dozen hobby servos, USB without a crystal and two ADC.
+fn stm32g431() = b.chip("Package_QFP:LQFP-48_7x7mm_P0.5mm", concat(
+    [("VDD", "1,24,36,48"), ("GND", "19,23,35,47"), ("VREF", "20"), ("VDDA", "21"), ("NRST", "7")],
+    [("PA0", "8"), ("PA1", "9"), ("PA2", "10"), ("PA3", "11"), ("PA4", "12"), ("PA5", "13"), ("PA6", "14"),
+     ("PA7", "15"), ("PA8", "30"), ("PA9", "31"), ("PA10", "32"), ("PA11", "33"), ("PA12", "34"),
+     ("PA13", "37"), ("PA14", "38"), ("PA15", "39")],
+    [("PB0", "16"), ("PB1", "17"), ("PB2", "18"), ("PB3", "40"), ("PB4", "41"), ("PB5", "42"), ("PB6", "43"),
+     ("PB7", "44"), ("PB8", "45"), ("PB9", "46"), ("PB10", "22"), ("PB11", "25"), ("PB12", "26"),
+     ("PB13", "27"), ("PB14", "28"), ("PB15", "29")],
+    [("PC13", "2"), ("PC14", "3"), ("PC15", "4"), ("PF0", "5"), ("PF1", "6")]),
+    pp.package(9mm, 9mm, 1.5mm), value = "STM32G431CBT6", lcsc = "C529355",
+    description = "microcontroller, Cortex-M4F 170 MHz", model = e.load("VDD", "GND", 50mA),
+    facts = concat(d.supply("VDD", "GND", 1.71V, 3.6V, within = 6mm), d.supply("VDDA", "GND", 1.71V, 3.6V, 1uF, 10mm),
+                   [d.volts("VREF", "GND", 2V, 3.6V), d.amps("VDD", 150mA), d.heat(55K/W, 105degC),
+                    d.bypass("NRST", "GND", 100nF, 25mm), d.level("PB8"), d.swing("GND", "VDD")],
+                   [d.volts(t[0], "GND", -0.3V, 4V, share = 1) for t in g431.table()], g431.functions()))
+
+// ST STM32F072C8T6: the cheap one with everything inside, Cortex-M0 at 48 MHz, 64 kB, in 48
+// pins (DS9826). USB and its first program need neither a crystal nor a resistor, and sixteen
+// pulse outputs drive as many hobby servos. The button of `BOOT0`, held while the USB cable goes
+// in, starts the program of the silicon that takes a new one from the cable: nothing can lock it.
+// 35 mA: the core at full speed with every port, and what it lights. `VDDIO2` feeds the pins of
+// the USB port, which asks for 3 V.
+fn stm32f072() = b.chip("Package_QFP:LQFP-48_7x7mm_P0.5mm", concat(
+    [("VBAT", "1"), ("NRST", "7"), ("VDDA", "9"), ("GND", "8,23,35,47"), ("VDD", "24,48"), ("VDDIO2", "36"), ("BOOT0", "44")],
+    [("PA0", "10"), ("PA1", "11"), ("PA2", "12"), ("PA3", "13"), ("PA4", "14"), ("PA5", "15"), ("PA6", "16"),
+     ("PA7", "17"), ("PA8", "29"), ("PA9", "30"), ("PA10", "31"), ("PA11", "32"), ("PA12", "33"),
+     ("PA13", "34"), ("PA14", "37"), ("PA15", "38")],
+    [("PB0", "18"), ("PB1", "19"), ("PB2", "20"), ("PB3", "39"), ("PB4", "40"), ("PB5", "41"), ("PB6", "42"),
+     ("PB7", "43"), ("PB8", "45"), ("PB9", "46"), ("PB10", "21"), ("PB11", "22"), ("PB12", "25"),
+     ("PB13", "26"), ("PB14", "27"), ("PB15", "28")],
+    [("PC13", "2"), ("PC14", "3"), ("PC15", "4"), ("PF0", "5"), ("PF1", "6")]),
+    pp.package(9mm, 9mm, 1.5mm), value = "STM32F072C8T6", lcsc = "C80488",
+    description = "microcontroller, Cortex-M0 48 MHz",
+    // The two wires of the debugger are held inside, one up and one down.
+    model = concat(e.load("VDD", "GND", 35mA), [e.resistor("PA13", "VDD", 40kohm), e.resistor("PA14", "GND", 40kohm)]),
+    facts = concat(d.supply("VDD", "GND", 2V, 3.6V, within = 6mm), d.supply("VDDIO2", "GND", 3V, 3.6V, within = 6mm),
+                   d.supply("VDDA", "GND", 2.4V, 3.6V, 1uF, 10mm), d.supply("VBAT", "GND", 1.65V, 3.6V, within = 10mm),
+                   [d.bypass("VDD", "GND", 4.7uF, 15mm), d.amps("VDD", 100mA), d.heat(54K/W, 105degC),
+                    d.bypass("NRST", "GND", 100nF, 25mm), d.level("BOOT0"), d.swing("GND", "VDD"),
+                    // Its first program also waits for these two serial ports (AN2606).
+                    d.listens("PA10", "VDD"), d.listens("PA15", "VDD")],
+                   [d.volts(t[0], "GND", -0.3V, 4V, share = 1) for t in f072.table()], f072.functions()))
+
+// Raspberry Pi RP2040: two Cortex-M0+ at 133 MHz, 264 kB of memory, 16 pulse outputs, for a
+// dollar. It asks for a flash memory and a crystal next to it, and makes its own 1.1 V. Its
+// first program is in the silicon: held at power-up, the button of `BOOT` turns the board into
+// a USB drive, on which the new program is dropped. Nothing can lock it.
+// 60 mA: both cores and the ports. Its 85 degC are those of the air around it: here, of the
+// board under it. No pin bears more than 3.63 V when the chip is off.
+fn rp2040() = b.chip("Package_DFN_QFN:QFN-56-1EP_7x7mm_P0.4mm_EP3.2x3.2mm", concat(
+    [("IOVDD", "1,10,22,33,42,49"), ("DVDD", "23,50"), ("GND", "57"), ("TESTEN", "19"), ("XIN", "20"), ("XOUT", "21"),
+     ("SWCLK", "24"), ("SWD", "25"), ("RUN", "26"), ("ADC_AVDD", "43"), ("VREG_IN", "44"), ("VREG_OUT", "45"),
+     ("USB_DM", "46"), ("USB_DP", "47"), ("USB_VDD", "48"), ("QSPI_SD3", "51"), ("QSPI_SCLK", "52"),
+     ("QSPI_SD0", "53"), ("QSPI_SD2", "54"), ("QSPI_SD1", "55"), ("QSPI_SS", "56")], rp.pins()),
+    pp.package(7mm, 7mm, 0.85mm), value = "RP2040", lcsc = "C2040",
+    description = "microcontroller, two Cortex-M0+ at 133 MHz",
+    model = concat(e.load("IOVDD", "GND", 35mA), e.load("DVDD", "GND", 25mA), [e.regulator("VREG_IN", "VREG_OUT", "GND", 1.1V)]),
+    facts = concat(d.supply("IOVDD", "GND", 1.62V, 3.63V, within = 6mm), d.supply("DVDD", "GND", 0.99V, 1.21V, within = 6mm),
+                   d.supply("USB_VDD", "GND", 3.135V, 3.63V, within = 6mm), d.supply("ADC_AVDD", "GND", 2.97V, 3.63V, within = 6mm),
+                   d.supply("VREG_IN", "GND", 1.62V, 3.63V, 1uF), [d.bypass("VREG_OUT", "GND", 1uF, 5mm), d.amps("VREG_OUT", 100mA),
+                    d.level("TESTEN"), d.level("RUN"), d.level("XIN"), d.heat(0K/W, 85degC), d.swing("GND", "IOVDD")],
+                   [d.volts(t[0], "GND", -0.3V, 3.63V, share = 1) for t in rp.pins()], rp.functions()))
+
+// Raspberry Pi Pico: a module with an RP2040, its USB plug, its memory and its own 3.3 V, that
+// everybody sells for five euros. The board carries two rows of sockets: a person plugs the
+// module in, takes it out, and changes it for another if it dies. The two sockets are one device,
+// named `device`: the nets give its pins, GP0 to GP28, wherever they are.
+//
+// VSYS takes 1.8 to 5.5 V, through a diode as its datasheet asks, so that the USB plug can feed it
+// too. `V3V3` gives 300 mA to what is around. On the board of the module, the place of the first
+// pin is 1.37 mm from the end of the USB plug, and the two rows are 17.78 mm apart.
+fn pico_left(device: Text) = b.chip("Connector_PinSocket_2.54mm:PinSocket_1x20_P2.54mm_Vertical",
+    concat([("GND", "3,8,13,18")], [(p[0], p[2]) for p in pico.left()]), socket_20(), value = "PICO, side of GP0",
+    lcsc = "C2905423", mpn = "KH-2.54FH-1X20P-H8.5", description = "socket of 20 pins, 8.5 mm",
+    facts = concat([d.piece(device), d.swing("GND", "V3V3")], pico.functions(pico.left())))
+fn pico_right(device: Text) = b.chip("Connector_PinSocket_2.54mm:PinSocket_1x20_P2.54mm_Vertical",
+    concat([("NC_VBUS", "1"), ("VSYS", "2"), ("GND", "3,8,13,18"), ("NC_3V3_EN", "4"), ("V3V3", "5"), ("NC_VREF", "6"),
+            ("NC_RUN", "11")], [(p[0], p[2]) for p in pico.right()]), socket_20(), value = "PICO, side of VBUS",
+    lcsc = "C2905423", mpn = "KH-2.54FH-1X20P-H8.5", description = "socket of 20 pins, 8.5 mm",
+    model = concat([e.converter("VSYS", "V3V3", "GND", 3.3V, efficiency = 0.85)], e.load("V3V3", "GND", 60mA)),
+    facts = concat([d.piece(device), d.raised(), d.mark("NC_VBUS", "USB"), d.swing("GND", "V3V3"),
+                    d.volts("VSYS", "GND", 1.8V, 5.5V, share = 1), d.amps("V3V3", 300mA)], pico.functions(pico.right())))
+fn socket_20() -> Solid = body_at(-1.27mm, 1.27mm, -49.53mm, 1.27mm, 8.5mm)
+
+// GigaDevice GD25Q16E: 2 MB of flash memory, read by the RP2040 through four wires.
+fn gd25q16() = b.chip("Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+    [("CS", "1"), ("IO1", "2"), ("IO2", "3"), ("GND", "4"), ("IO0", "5"), ("CLK", "6"), ("IO3", "7"), ("VCC", "8")],
+    pp.package(3.9mm, 4.9mm, 1.5mm), value = "GD25Q16E", lcsc = "C2904431", mpn = "GD25Q16ETIGR",
+    description = "flash memory, 2 MB", model = e.load("VCC", "GND", 15mA),
+    facts = concat(d.supply("VCC", "GND", 2.7V, 3.6V), [d.level(p) for p in ["CS", "CLK", "IO0", "IO2", "IO3"]]))
+
+// WCH CH32V003F4U6: RISC-V at 48 MHz, 16 kB, 2.7 to 5.5 V (no regulator on a 5 V bus),
+// one serial port that works half-duplex on PD5, a timer per servo pulse, an op-amp
+// whose output PD4 is also ADC input A7 (datasheet V1.6, QFN20 pinout). 3 mA at 24 MHz.
+fn ch32v003f4u6() = b.chip("Package_DFN_QFN:QFN-20-1EP_3x3mm_P0.4mm_EP1.65x1.65mm",
+    [("PD7", "1"), ("PA1", "2"), ("PA2", "3"), ("VSS", "4,21"), ("PD0", "5"), ("VDD", "6"),
+     ("PC0", "7"), ("PC1", "8"), ("PC2", "9"), ("PC3", "10"), ("PC4", "11"), ("PC5", "12"),
+     ("PC6", "13"), ("PC7", "14"), ("PD1", "15"), ("PD2", "16"), ("PD3", "17"), ("PD4", "18"),
+     ("PD5", "19"), ("PD6", "20")],
+    pp.package(3mm, 3mm, 0.75mm), value = "CH32V003F4U6", lcsc = "C5299908",
+    description = "microcontroller, RISC-V 48 MHz, 2.7-5.5 V", model = e.load("VDD", "VSS", 3mA))
+
+// ---- power -----------------------------------------------------------------------
+// Texas Instruments BQ77915: protector of 3 to 5 lithium cells in series (SLUSCU0L). The
+// 00 version cuts under 2.90 V or over 4.20 V a cell, over 60 mV on the shunt for 180 ms,
+// over 120 mV in 1 ms. The gate of the discharge transistor follows VDD.
+fn bq77915() = b.chip("Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm",
+    [("VDD", "1"), ("AVDD", "2"), ("VC5", "3"), ("VC4", "4"), ("VC3", "5"), ("VC2", "6"), ("VC1", "7"),
+     ("VC0", "8"), ("VSS", "9"), ("SRP", "10"), ("SRN", "11"), ("DSG", "12"), ("NC_CHG", "13"), ("LD", "14"),
+     ("NC_LPWR", "15"), ("NC_CBI", "16"), ("NC_OCDP", "17"), ("TS", "18"), ("NC_VTB", "19"), ("CCFG", "20"),
+     ("NC_CBO", "21"), ("PRES", "22"), ("CTRC", "23"), ("CTRD", "24")],
+    pp.package(6.4mm, 7.8mm, 1.2mm), value = "BQ7791500PWR", lcsc = "C2876946",
+    description = "protector for 3 to 5 lithium cells",
+    model = concat(e.load("VDD", "VSS", 8uA), [e.resistor("VDD", "DSG", 1kohm)]),
+    facts = concat(d.supply("VDD", "VSS", 3V, 25V, 1uF), [d.bypass("AVDD", "VSS", 1uF, 5mm)],
+                   [d.volts(p, "VSS", 0V, 16V) for p in ["PRES", "DSG"]], [d.volts(p, "VSS", -0.2V, 0.8V) for p in ["SRP", "SRN"]],
+                   [d.level(p) for p in ["CTRC", "CTRD", "CCFG", "PRES", "TS", "LD"]]))
+
+// Texas Instruments TPS16630: electronic fuse of 4.5 to 60 V, 31 mohm (SLVSET8). It holds the
+// current at 18 / R(ILIM in kohm) amperes, cuts after 162 ms, starts softly, and gives
+// 27.9 uA per ampere on IMON. Open, SHDN sits at 2.7 V: on. MODE open: it stays off.
+fn tps16630(limit: Current) = b.chip("Package_SO:HTSSOP-20-1EP_4.4x6.5mm_P0.65mm_EP3.4x6.5mm_ThermalVias",
+    [("IN", "1,2,3,6"), ("NC", "4,5,17"), ("UVLO", "7"), ("OVP", "8"), ("GND", "9,21"), ("DVDT", "10"),
+     ("ILIM", "11"), ("MODE", "12"), ("SHDN", "13"), ("IMON", "14"), ("FLT", "15"), ("NC_PGOOD", "16"),
+     ("OUT", "18,19,20")],
+    pp.package(6.4mm, 6.5mm, 1.2mm), value = "TPS16630PWPR", lcsc = "C1849461", description = "electronic fuse, 6 A",
+    model = concat(e.load("IN", "GND", 1.4mA),
+                   [e.limiter("IN", "~through", "SHDN", "GND", limit, 21mohm), e.resistor("~through", "OUT", 10mohm),
+                    e.controlled("IN", "IMON", "~through", "OUT", 27.9uA / 1A / 10mohm),
+                    e.voltage("~pull", "GND", 2.7V), e.resistor("~pull", "SHDN", 270kohm)]),
+    facts = concat(d.supply("IN", "GND", 4.5V, 60V), [d.volts(p, "GND", 0V, 4V) for p in ["OVP", "DVDT", "IMON", "MODE"]],
+                   [d.volts("SHDN", "GND", 0V, 5V), d.volts("OUT", "GND", 0V, 60V), d.volts("FLT", "GND", 0V, 60V),
+                    d.pull("ILIM", "GND", 3kohm, 30kohm), d.level("UVLO"), d.level("OVP"), d.amps("OUT", 6A),
+                    d.heat(10K/W, 125degC)]))
+fn tps16630_limit(r: Resistance) -> Current = 18A * 1kohm / r
+fn tps16630_rise(c: Capacitance, v: Voltage) -> Time = 20800 * v * c / 1A
+fn tps16630_monitor(i: Current, r: Resistance) -> Voltage = 27.9uA * (i / 1A) * r
+
+// Texas Instruments TPS25940A: electronic fuse of 2.7 to 18 V, 42 mohm cold, 64 hot
+// (SLVSCF3). It holds the current at 89 / R(ILIM in kohm) amperes, up to 5.3, and tries again
+// 128 ms after it has cooled down. It opens over 0.99 V on OVP, so a wrong supply does not go
+// through; gives 52 uA per ampere on IMON; lets nothing come back from the output.
+fn tps25940(limit: Current) = b.chip("Package_DFN_QFN:QFN-20-1EP_3x4mm_P0.5mm_EP1.65x2.65mm_ThermalVias",
+    [("DEVSLP", "1"), ("NC_PGOOD", "2"), ("PGTH", "3"), ("OUT", "4,5,6,7,8"), ("IN", "9,10,11,12,13"),
+     ("EN", "14"), ("OVP", "15"), ("GND", "16,21"), ("ILIM", "17"), ("DVDT", "18"), ("IMON", "19"), ("FLT", "20")],
+    pp.package(3mm, 4mm, 0.8mm), value = "TPS25940A", lcsc = "C2155806", mpn = "TPS25940AQRVCRQ1",
+    description = "electronic fuse, 5 A",
+    model = concat(e.load("IN", "GND", 0.3mA),
+                   [e.limiter("IN", "~through", "EN", "GND", limit, 32mohm, threshold = 0.99V),
+                    e.switch("~through", "~out", "OVP", "GND", 0.99V, 1mohm, inverted = true),
+                    e.resistor("~out", "OUT", 10mohm), e.controlled("IN", "IMON", "~out", "OUT", 52uA / 1A / 10mohm)]),
+    facts = concat(d.supply("IN", "GND", 2.7V, 18V), [d.volts(p, "GND", 0V, 18V) for p in ["EN", "OVP", "OUT", "FLT", "DEVSLP", "PGTH"]],
+                   [d.volts(p, "GND", 0V, 3V) for p in ["DVDT", "ILIM"]],
+                   [d.volts("IMON", "GND", 0V, 6V), d.pull("ILIM", "GND", 16.9kohm, 150kohm), d.amps("OUT", 5A),
+                    d.heat(38K/W, 125degC)], [d.level(p) for p in ["EN", "OVP", "DEVSLP", "PGTH"]]))
+fn tps25940_limit(r: Resistance) -> Current = 89A * 1kohm / r
+fn tps25940_rise(c: Capacitance, v: Voltage) -> Time = 83000 * v * c / 1A
+fn tps25940_monitor(i: Current, r: Resistance) -> Voltage = 52uA * (i / 1A) * r
+
+// Texas Instruments TPS259531: electronic fuse for a supply of 5 V, 34 mohm (SLVSE57C). It
+// holds the current at 2000 / R(ILM in ohm) + 0.04 amperes, and its output under 5.9 V
+// whatever comes in; it starts softly, gives 276 uA per ampere on ILM, and tries again by
+// itself once it has cooled. Above 5.7 V the model cuts the output, where the chip first
+// holds it, then cuts because it is too hot.
+fn tps259531(limit: Current) = b.chip("Package_SON:WSON-8-1EP_2x2mm_P0.5mm_EP0.9x1.6mm",
+    [("DVDT", "1"), ("EN", "2"), ("IN", "3,4"), ("OUT", "5"), ("FLT", "6"), ("ILM", "7"), ("GND", "8,9")],
+    pp.package(2mm, 2mm, 0.8mm), value = "TPS259531", lcsc = "C2155674", mpn = "TPS259531DSGR",
+    description = "electronic fuse, 4 A, for 5 V",
+    model = concat(e.load("IN", "GND", 0.2mA),
+                   [e.limiter("IN", "~through", "EN", "GND", limit, 37mohm, threshold = 1.2V),
+                    e.switch("~through", "~out", "IN", "GND", 5.7V, 1mohm, inverted = true),
+                    e.resistor("~out", "OUT", 10mohm), e.controlled("IN", "ILM", "~out", "OUT", 276uA / 1A / 10mohm)]),
+    facts = concat(d.supply("IN", "GND", 2.7V, 18V), [d.volts("OUT", "GND", 0V, 18V), d.volts("EN", "GND", 0V, 6V),
+                    d.volts("FLT", "GND", 0V, 6V), d.level("EN"), d.pull("ILM", "GND", 487ohm, 5kohm), d.amps("OUT", 4A),
+                    d.heat(28.4K/W, 125degC)]))
+fn tps259531_limit(r: Resistance) -> Current = 2000A * 1ohm / r + 40mA
+// How fast its output rises, for a capacitor of its DVDT pin: 42000 / C(pF) volts per ms.
+fn tps259531_rise(c: Capacitance, v: Voltage) -> Time = v * c / 42uA
+fn tps259531_monitor(i: Current, r: Resistance) -> Voltage = 276uA * (i / 1A) * r
+
+// Diodes AP63200: 3.8 to 32 V in, 2 A, 500 kHz; EN open: on. FB sits at 0.8 V, from two
+// resistors of its choice (3.3 V: 6.8 uH, 10 uF, 2 x 22 uF). Its sister AP63203 needs no
+// resistor, but JLCPCB had none left on 2026-12-22.
+fn ap63200(out: Voltage) = b.chip("Package_TO_SOT_SMD:TSOT-23-6",
+    [("FB", "1"), ("NC_EN", "2"), ("IN", "3"), ("GND", "4"), ("SW", "5"), ("BST", "6")],
+    pp.package(2.8mm, 2.9mm, 1mm), value = "AP63200WU-7", lcsc = "C2071868", description = "step-down converter, 2 A",
+    model = [e.converter("IN", "SW", "GND", out, efficiency = 0.88)],
+    facts = concat(d.supply("IN", "GND", 3.8V, 32V, 10uF), [d.bypass("BST", "SW", 100nF, 5mm), d.level("FB"),
+                   d.amps("SW", 2A), d.heat(39K/W, 125degC)]))
+
+// Silergy SY8205: 4.5 to 30 V in, 5 A, 6 A for a moment, 500 kHz, its two transistors inside
+// (static.chipdip.ru/lib/927/DOC012927217.pdf). FB sits at 0.6 V, between two resistors of 10k to
+// 1M. EN bears what IN bears, and starts it above 1.2 V. A short circuit lowers its current, heat
+// stops it, and it starts again by itself. `within`: how far its capacitors may be.
+fn sy8205(out: Voltage) = b.chip("Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.514x3.2mm",
+    [("BS", "1"), ("LX", "2"), ("EN", "3"), ("SS", "4"), ("FB", "5"), ("VCC", "6"), ("IN", "7,8"), ("GND", "9")],
+    pp.package(6mm, 4.9mm, 1.6mm), value = "SY8205FCC", lcsc = "C111875", description = "step-down converter, 5 A",
+    model = [e.converter("IN", "~out", "GND", out, efficiency = 0.973, out = 10mohm, on = 66mohm), e.limiter("~out", "LX", "EN", "GND", 6A, 1mohm, threshold = 1.2V)],
+    facts = concat(d.supply("IN", "GND", 4.5V, 30V, 10uF, 6mm), [d.bypass("IN", "GND", 100nF, 5mm), d.bypass("VCC", "GND", 1uF, 5mm),
+                   d.bypass("BS", "LX", 100nF, 5mm), d.bypass("SS", "GND", 10nF, 8mm), d.near("LX", 7mm), d.near("FB", 6mm),
+                   d.level("FB"), d.level("EN"), d.volts("EN", "GND", 0V, 30V),
+                   d.amps("LX", 5A), d.heat(10K/W, 125degC)]))
+fn sy8205_volts(high: Resistance, low: Resistance) -> Voltage = 0.6V * (1 + high / low)
+// How long its output takes to rise, for a capacitor of its SS pin: 10 uA up to 0.6 V.
+fn sy8205_rise(c: Capacitance) -> Time = 0.6V * c / 10uA
+
+// Texas Instruments CSD17576Q5B: N channel, 30 V, 2.9 mohm at 4.5 V.
+fn csd17576() = b.chip("Package_TO_SOT_SMD:TDSON-8-1", [("S", "1,2,3"), ("G", "4"), ("D", "5")],
+    pp.package(6.2mm, 5.2mm, 1mm), value = "CSD17576Q5B", lcsc = "C2876547", mpn = "CSD17576Q5BT",
+    description = "N-channel MOSFET, 30 V, 2 mohm", model = [e.switch("D", "S", "G", "S", 2V, 2.9mohm)],
+    facts = [d.volts("D", "S", -1V, 30V), d.volts("G", "S", -20V, 20V), d.level("G"), d.amps("D", 100A), d.heat(1.3K/W, 150degC)])
+
+// Diodes AP2112K-3.3 (DS37724), as sold under this number at JLCPCB: the original has none left.
+fn ap2112() = b.chip("Package_TO_SOT_SMD:SOT-23-5",
+    [("VIN", "1"), ("GND", "2"), ("EN", "3"), ("NC", "4"), ("VOUT", "5")],
+    pp.package(1.6mm, 2.9mm, 1mm), value = "AP2112K-3.3", lcsc = "C23380830", description = "LDO 3.3 V, 600 mA",
+    model = [e.regulator("VIN", "VOUT", "GND", 3.3V)],
+    facts = [d.volts("VIN", "GND", 2.5V, 6V, share = 0.95), d.bypass("VIN", "GND", 1uF, 5mm), d.bypass("VOUT", "GND", 1uF, 5mm),
+             d.level("EN"), d.amps("VOUT", 600mA), d.heat(187K/W, 125degC)])
+
+// Torex XC6206P332MR: 3.3 V, 200 mA, from 6 V at most.
+fn xc6206() = b.chip("Package_TO_SOT_SMD:SOT-23", [("GND", "1"), ("VOUT", "2"), ("VIN", "3")],
+    pp.package(1.3mm, 2.9mm, 1.1mm), value = "XC6206P332MR", lcsc = "C5446", mpn = "XC6206P332MR-G", description = "LDO 3.3 V, 200 mA",
+    model = [e.regulator("VIN", "VOUT", "GND", 3.3V)],
+    facts = [d.volts("VIN", "GND", 3.6V, 6V, share = 0.95), d.bypass("VIN", "GND", 1uF, 5mm), d.bypass("VOUT", "GND", 1uF, 5mm),
+             d.amps("VOUT", 200mA), d.heat(200K/W, 125degC)])    // on a board of 40 x 40 mm
+
+// Texas Instruments TPS5430: 5.5 to 36 V in, 3 A, 500 kHz, reference 1.221 V.
+fn tps5430() = b.chip("Package_SO:TI_SO-PowerPAD-8_ThermalVias",
+    [("BOOT", "1"), ("NC1", "2"), ("NC2", "3"), ("FB", "4"), ("NC_EN", "5"), ("GND", "6,9"), ("VIN", "7"), ("PH", "8")],
+    pp.package(3.9mm, 4.9mm, 1.6mm), value = "TPS5430DDA", description = "step-down converter, 3 A",
+    facts = concat(d.supply("VIN", "GND", 5.5V, 36V, 10uF, 8mm), [d.bypass("BOOT", "PH", 10nF, 8mm), d.level("FB"), d.amps("PH", 3A)]))
+
+// Alpha & Omega AO4407A: P channel, 30 V, 12 A.
+fn ao4407() = b.chip("Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+    [("S", "1,2,3"), ("G", "4"), ("D", "5,6,7,8")],
+    pp.package(3.9mm, 4.9mm, 1.6mm), value = "AO4407A", description = "P-channel MOSFET, 30 V, 12 A",
+    facts = [d.volts("D", "S", -30V, 1V), d.volts("G", "S", -25V, 25V), d.level("G"), d.amps("D", 12A)])
+
+// Diodes DMP2022LSS: P channel, 20 V, 16 mohm at 4.5 V.
+fn dmp2022() = b.chip("Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", [("S", "1,2,3"), ("G", "4"), ("D", "5,6,7,8")],
+    pp.package(3.9mm, 4.9mm, 1.6mm), value = "DMP2022LSS", lcsc = "C154919", mpn = "DMP2022LSS-13",
+    description = "P-channel MOSFET, 20 V, 9 A",
+    model = [e.switch("D", "S", "S", "G", 1.1V, 16mohm), e.diode("D", "S", 0.8V, 1A, 1)],      // and its body diode
+    facts = [d.volts("S", "D", -1V, 20V), d.volts("S", "G", -12V, 12V), d.level("G"), d.amps("D", 7.4A), d.heat(74K/W, 150degC)])
+
+// Alpha & Omega AO3401A: P channel, 30 V, 60 mohm at 4.5 V. Small and always on the machines of
+// the house: several side by side do the work of a big one.
+fn ao3401() = b.chip("Package_TO_SOT_SMD:SOT-23", [("G", "1"), ("S", "2"), ("D", "3")],
+    pp.package(1.3mm, 2.9mm, 1.1mm), value = "AO3401A", lcsc = "C15127", description = "P-channel MOSFET, 30 V, 4 A",
+    model = [e.switch("D", "S", "S", "G", 1.3V, 60mohm), e.diode("D", "S", 0.8V, 1A, 1)],      // and its body diode
+    facts = [d.volts("S", "D", -1V, 30V), d.volts("S", "G", -12V, 12V), d.level("G"), d.amps("D", 3.2A), d.heat(125K/W, 150degC)])
+
+// HL3401A, the same as the AO3401A for half its price: 30 V, 50 mohm at 10 V, 60 at 4.5 V.
+fn hl3401a() = b.chip("Package_TO_SOT_SMD:SOT-23", [("G", "1"), ("S", "2"), ("D", "3")],
+    pp.package(1.3mm, 2.9mm, 1.1mm), value = "HL3401A", lcsc = "C7420349", description = "P-channel MOSFET, 30 V, 4 A",
+    model = [e.switch("D", "S", "S", "G", 1.3V, 55mohm), e.diode("D", "S", 0.8V, 1A, 1)],      // and its body diode
+    facts = [d.volts("S", "D", -1V, 30V), d.volts("S", "G", -12V, 12V), d.level("G"), d.amps("D", 3.2A), d.heat(125K/W, 150degC)])
+// 2N7002: N channel, 60 V, 115 mA: turns a signal upside down.
+fn nmos_2n7002() = b.chip("Package_TO_SOT_SMD:SOT-23", [("G", "1"), ("S", "2"), ("D", "3")],
+    pp.package(1.3mm, 2.9mm, 1.1mm), value = "2N7002", lcsc = "C7420321", description = "N-channel MOSFET, 60 V, 115 mA",
+    model = [e.switch("D", "S", "G", "S", 2.5V, 5ohm)],
+    facts = [d.volts("D", "S", -1V, 60V), d.volts("G", "S", -20V, 20V), d.level("G"), d.amps("D", 115mA)])
+
+// ---- connectors: the origin of a through-hole footprint is its pad 1 --------------
+fn body_at(x0: Length, x1: Length, y0: Length, y1: Length, h: Length) -> Solid =
+    translate(box(x1 - x0, y1 - y0, h), ((x0 + x1) / 2, (y0 + y1) / 2, h / 2))
+
+fn xt60() = b.chip("Connector_AMASS:AMASS_XT60PW-M_1x02_P7.20mm_Horizontal", [("MINUS", "1"), ("PLUS", "2")],
+    body_at(-4.2mm, 11.4mm, -1.9mm, 16.4mm, 8.2mm), value = "XT60PW-M", description = "battery connector, 30 A", rating = 30A)
+fn mini_fuse(value: Text, rating: Current) = b.chip("Fuse:Fuseholder_Blade_Mini_Keystone_3568", [("p1", "1"), ("p2", "2")],
+    body_at(-3.1mm, 13mm, -5.1mm, 1.7mm, 14mm), value = value, lcsc = "C5249699", mpn = "3568",
+    description = "mini blade fuse in a Keystone holder", model = [e.resistor("p1", "p2", 8mohm)],
+    facts = [d.amps("p1", rating)])
+// The bus connector of Feetech servos (Molex 5264-3P on the cable).
+fn servo_header() = b.chip("Connector_Molex:Molex_SPOX_5267-03A_1x03_P2.50mm_Vertical",
+    [("GND", "1"), ("V", "2"), ("DATA", "3")], body_at(-2.5mm, 7.5mm, -1.9mm, 3.1mm, 8.4mm),
+    value = "HC-5264-3A", lcsc = "C2845815", mpn = "22-03-5035", description = "servo bus header, 3 A", rating = 3A)
+// Three pins of 2.54 mm for the plug of a hobby servo: brown, red, orange. Plugged the wrong
+// way round, the supply stays in the middle.
+fn servo_pins() = b.chip("Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical",
+    [("GND", "1"), ("V", "2"), ("PWM", "3")], body_at(-1.27mm, 1.27mm, -6.35mm, 1.27mm, 8.5mm),
+    value = "PZ254V-11-03P", lcsc = "C2937625", mpn = "PZ254V-11-03P", description = "hobby servo header, 3 A", rating = 3A,
+    facts = [d.mark("GND", "-"), d.mark("V", "+"), d.mark("PWM", "S")])
+// The same three pins for a sensor: ground, 3.3 V, signal.
+fn sensor_pins() = three_pins([("GND", "1"), ("V3V3", "2"), ("SIGNAL", "3")], [("GND", "-"), ("V3V3", "+"), ("SIGNAL", "S")], "sensor header")
+// And for a switch that stops everything: whatever pins its plug joins, nothing burns.
+fn stop_pins() = three_pins([("GND", "1,2"), ("STOP", "3")], [("GND", "-"), ("STOP", "S")], "header of an emergency switch")
+fn three_pins(pins: List[(Text, Text)], marks: List[(Text, Text)], what: Text) = b.chip(
+    "Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical", pins, body_at(-1.27mm, 1.27mm, -6.35mm, 1.27mm, 8.5mm),
+    value = "PZ254V-11-03P", lcsc = "C2937625", mpn = "PZ254V-11-03P", description = what, rating = 3A,
+    facts = [d.mark(m[0], m[1]) for m in marks])
+// Two wires of 0.5 to 1.5 mm2 held by screws: nothing to solder or to crimp.
+fn screws_2() = b.chip("TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",
+    [("V", "1"), ("GND", "2")], body_at(-2.54mm, 7.62mm, -4.6mm, 5.2mm, 10mm), value = "WJ500V-5.08-2P", lcsc = "C8465",
+    mpn = "WJ500V-5.08-2P", description = "screw terminal, 18 A", rating = 15A, facts = [d.mark("V", "+"), d.mark("GND", "-")])
+fn jst_vh2() = b.chip("Connector_JST:JST_VH_B2P-VH_1x02_P3.96mm_Vertical", [("V", "1"), ("GND", "2")],
+    body_at(-2mm, 6mm, -4.8mm, 3.8mm, 9.4mm), value = "B2P-VH", lcsc = "C160315", mpn = "B2P-VH(LF)(SN)", description = "power header, 10 A", rating = 10A)
+fn jst_ph2() = b.chip("Connector_JST:JST_PH_B2B-PH-K_1x02_P2.00mm_Vertical", [("p1", "1"), ("p2", "2")],
+    body_at(-2.4mm, 4mm, -2.9mm, 2.2mm, 6mm), value = "B2B-PH-K", lcsc = "C131337", mpn = "B2B-PH-K-S(LF)(SN)",
+    description = "header, 2 A", rating = 2A)
+// Pin order of Qwiic and STEMMA QT.
+fn i2c_header() = b.chip("Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal",
+    [("GND", "1,MP"), ("NC_3V3", "2"), ("SDA", "3"), ("SCL", "4")], body_at(-3mm, 3mm, -2.6mm, 1.7mm, 3mm),
+    value = "SM04B-SRSS-TB", description = "I2C header, 1 A", rating = 1A)
+// The plug of the Qwiic and STEMMA QT sensors, which it feeds: a cable, nothing to solder.
+fn qwiic() = b.chip("Connector_JST:JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal",
+    [("GND", "1,MP"), ("V3V3", "2"), ("SDA", "3"), ("SCL", "4")], body_at(-3mm, 3mm, -2.6mm, 1.7mm, 3mm),
+    value = "SM04B-SRSS-TB", lcsc = "C160404", mpn = "SM04B-SRSS-TB(LF)(SN)", description = "Qwiic header, 1 A", rating = 1A,
+    facts = [d.pull("SDA", "V3V3", 1kohm, 10kohm), d.pull("SCL", "V3V3", 1kohm, 10kohm)])
+// A USB-C receptacle that gives 5 V to a computer: 10 kohm from each CC contact to its 5 V say
+// that 3 A are there (USB Type-C specification, "Rp").
+fn usb_c_source() = b.chip("Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+    [("GND", "A1,A12,B1,B12,S1"), ("VBUS", "A4,A9,B4,B9"), ("CC1", "A5"), ("CC2", "B5"),
+     ("NC_DP", "A6,B6"), ("NC_DM", "A7,B7"), ("NC_SBU1", "A8"), ("NC_SBU2", "B8")],
+    body_at(-4.5mm, 4.5mm, -3.7mm, 3.7mm, 3.2mm), value = "TYPE-C-31-M-12", lcsc = "C165948",
+    description = "USB-C receptacle, 5 V out",
+    facts = [d.pull("CC1", "VBUS", 9.5kohm, 10.5kohm), d.pull("CC2", "VBUS", 9.5kohm, 10.5kohm), d.amps("VBUS", 3A)])
+fn usb_c() = b.chip("Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+    [("GND", "A1,A12,B1,B12,S1"), ("VBUS", "A4,A9,B4,B9"), ("CC1", "A5"), ("CC2", "B5"),
+     ("DP", "A6,B6"), ("DM", "A7,B7"), ("NC_SBU1", "A8"), ("NC_SBU2", "B8")],
+    body_at(-4.5mm, 4.5mm, -3.7mm, 3.7mm, 3.2mm), value = "TYPE-C-31-M-12", lcsc = "C165948",
+    description = "USB-C receptacle, USB 2.0",
+    // A device says it wants current by 5.1 kohm on each CC contact, or the cable gives none.
+    facts = [d.pull("CC1", "GND", 4.6kohm, 5.6kohm), d.pull("CC2", "GND", 4.6kohm, 5.6kohm), d.amps("VBUS", 3A)])
+
+// Cortex debug connector, 2 x 5 pins of 1.27 mm.
+fn swd_header() = b.chip("Connector_PinHeader_1.27mm:PinHeader_2x05_P1.27mm_Vertical_SMD",
+    [("VREF", "1"), ("SWDIO", "2"), ("GND", "3,5,9"), ("SWCLK", "4"), ("SWO", "6"), ("NC_KEY", "7"),
+     ("NC_TDI", "8"), ("NRST", "10")], pp.package(5.5mm, 6.4mm, 4.5mm), value = "SWD", lcsc = "C3975188",
+    description = "debug header, 1.27 mm", rating = 1A, facts = [d.mark("VREF", "1")])
+// Push button, closed while pressed.
+fn button() = b.chip("Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A", [("p1", "1"), ("p2", "2")],
+    pp.package(6mm, 5.1mm, 1.5mm), value = "TS-1187A", lcsc = "C318884", description = "push button",
+    facts = [d.volts("p1", "p2", -12V, 12V), d.amps("p1", 50mA)])
+// A slide switch on the edge of the board, 12 V and 50 mA: `C` touches `A` or `B`. Same pads as
+// the PCM12 of C&K, whose footprint it takes; its lever looks down when it is not turned.
+fn slide_switch() = b.chip("Button_Switch_SMD:SW_SPDT_PCM12", [("A", "1"), ("C", "2"), ("B", "3")],
+    body_at(-3.35mm, 3.35mm, -1.6mm, 1mm, 1.4mm), value = "MSK12C02", lcsc = "C431540", description = "slide switch",
+    facts = [d.volts("C", "A", -12V, 12V), d.volts("C", "B", -12V, 12V), d.amps("C", 50mA)])

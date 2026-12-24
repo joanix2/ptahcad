@@ -1,0 +1,38 @@
+// Resistors and capacitors of the 0402 and 0805 sizes, with their value, their number at
+// JLCPCB and their model: the ones the boards of this library share (ADR-033).
+
+import pcb.parts as pp
+
+fn res(value: Text, r: Resistance, lcsc: Text) = pp.resistor_0402(value, lcsc = lcsc, r = r)
+fn r22() = res("22", 22ohm, "C25092")
+fn r33() = res("33", 33ohm, "C25105")
+fn r100() = res("100", 100ohm, "C25076")
+fn r330() = res("330", 330ohm, "C25104")
+fn r1k() = res("1k", 1kohm, "C11702")
+fn r4k7() = res("4.7k", 4.7kohm, "C25900")
+fn r5k1() = res("5.1k", 5.1kohm, "C25905")
+fn r10k() = res("10k", 10kohm, "C25744")
+fn r15k() = res("15k", 15kohm, "C25756")
+fn r20k() = res("20k", 20kohm, "C25765")
+fn r22k() = res("22k", 22kohm, "C25768")
+fn r30k() = res("30k", 30kohm, "C25776")
+fn r33k() = res("33k", 33kohm, "C25779")
+fn r47k() = res("47k", 47kohm, "C25792")
+fn r51k() = res("51k", 51kohm, "C25794")
+fn r100k() = res("100k", 100kohm, "C25741")
+fn r470k() = res("470k", 470kohm, "C25790")
+fn r1m() = res("1M", 1Mohm, "C26083")
+fn c100n() = pp.capacitor_0402("100n", lcsc = "C1525", c = 100nF, hold = 16V)
+// The same for a supply of 12 or 20 V.
+fn c100n50() = pp.capacitor_0402("100n 50V", lcsc = "C307331", c = 100nF, hold = 50V)
+fn c15p() = pp.capacitor_0402("15p", lcsc = "C1548", c = 15pF, hold = 50V)
+fn c100p() = pp.capacitor_0402("100p", lcsc = "C1546", c = 100pF, hold = 50V)
+fn c22n() = pp.capacitor_0402("22n", lcsc = "C1532", c = 22nF, hold = 50V)
+fn c1u() = pp.capacitor_0402("1u 25V", lcsc = "C52923", c = 1uF, hold = 25V)
+fn c10u() = pp.capacitor_0805("10u 25V", lcsc = "C15850", c = 10uF, hold = 25V)
+fn c22u() = pp.capacitor_0805("22u 25V", lcsc = "C45783", c = 22uF, hold = 25V)
+// At 5 V it keeps some 40 uF of the 100 written on it, as every ceramic of its kind.
+fn c100u() = pp.capacitor_1206("100u 6.3V", lcsc = "C15008", c = 40uF, hold = 6.3V)
+// The colours that the house always has on its machines.
+fn green(value: Text) = pp.led_0805(value, lcsc = "C2297", vf = 2.8V)
+fn red(value: Text) = pp.led_0603(value, lcsc = "C2286", vf = 2V)

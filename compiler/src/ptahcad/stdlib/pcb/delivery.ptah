@@ -1,0 +1,21 @@
+// Where a board is sent, for the `delivery` field of a board (ADR-033): what the post, the
+// customs and the taxes add to the price of its house.
+//
+//   country, money, rate      its name, the sign of its money, dollars for one of it
+//   carrier, shipping, days   the post, its price in dollars, the most days it takes
+//   vat                       share, on everything
+//   duty, handling            in its money, for each kind of goods, here one: a board
+//   limit                     goods worth more, in its money, pay other duties
+
+// The European Union, for goods from outside sent to a person: since July 2026, 3 euros of
+// duty for each kind of goods up to 150 euros, and 2 more to handle it since November
+// (trade.ec.europa.eu, "EU applies EUR 3 customs duty", and jlcpcb.com/help, "EU customs
+// reform"). The rate is the one of the European Central Bank on 22 December 2026. The post is
+// the slow line of JLCPCB, as quoted to Germany on 23 December 2026 on comparepcb.com: it
+// clears the customs itself, where an express carrier asks 17 euros more for it.
+fn europe(country: Text, vat: Scalar) = {
+    country = country, money = "€", rate = 1.0690,
+    carrier = "Global Standard Direct Line", shipping = 9.89, days = 11,
+    vat = vat, duty = 3, handling = 2, limit = 150,
+}
+fn france() = europe("France", 0.20)

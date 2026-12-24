@@ -1,0 +1,10 @@
+[application]
+name = "ptahcad-studio"
+default_platform = "web"
+
+[web.app]
+title = "PtahCAD Studio"
+
+# During `dx serve`, /api is forwarded to the FastAPI backend.
+[[web.proxy]]
+backend = "http://127.0.0.1:8000/api/"

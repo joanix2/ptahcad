@@ -1,0 +1,26 @@
+// Validation case 2 (brief §18): the width becomes an unknown.
+// Expected solution (milestone 3): width = 30 + 3 + 2 * 4 = 41 mm.
+module examples.plate_min_width
+
+param height: Length = 20mm
+param thickness: Length = 3mm
+param hole_diameter: Length = 3mm
+param spacing: Length = 30mm
+param margin: Length = 4mm
+
+unknown width: Length in [20mm, 100mm]
+
+// Distance from the outer edge of each hole to the nearest plate edge.
+let edge_margin = width / 2 - (spacing / 2 + hole_diameter / 2)
+
+require minimum_margin: edge_margin >= margin
+minimize width
+
+part plate {
+    let hole = cylinder(radius = hole_diameter / 2, height = thickness)
+    geometry = difference(
+        box(width, height, thickness),
+        translate(hole, (-spacing / 2, 0mm, 0mm)),
+        translate(hole, (spacing / 2, 0mm, 0mm))
+    )
+}

@@ -1,0 +1,14 @@
+// @label Caméra Raspberry Pi 3 grand angle
+// @category Électronique
+// @source Fiche produit Camera Module 3 : 25 × 24 × 12,4 mm, mêmes trous que la v2, 4608 × 2592 pixels de 1,4 µm, champ de 102° × 67°
+// @note Mise au point motorisée, de 5 cm à l'infini. Hauteur de l'objectif estimée : à mesurer.
+import catalog.sensors
+
+let cam3_data = sensors.rpi_camera_3_wide()
+let cam3_envelope = cam3_data.body
+
+component rpi_camera_3_wide {
+    material = lumped(cam3_data.mass)
+    geometry = cam3_envelope
+    interface cam3_mount = mount(axis = (0, 0, -1))
+}

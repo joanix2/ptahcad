@@ -1,0 +1,48 @@
+// Generative design (ADR-020): a wall bracket that holds a round tube.
+// Four bolts fix the bracket to the wall (x = 0); the tube, 55 mm out, pushes
+// down. The compiler keeps 25 % of the design space, where it carries the load.
+//   ptahcad generate examples/support_tube.ptah support --out build/support
+module examples.support_tube
+
+param tube_diameter: Length = 20mm
+param bolt_diameter: Length = 5mm
+param bolt_spacing: Length = 36mm
+param reach: Length = 55mm        // wall to tube axis
+param load: Force = 150N
+param wall: Length = 4mm          // material kept around the tube and the bolts
+
+let width = 50mm                  // along the tube (y)
+let height = 60mm                 // z
+
+// Design space: everything the bracket may occupy.
+let space = translate(box(reach + tube_diameter / 2 + wall, width, height),
+                      ((reach + tube_diameter / 2 + wall) / 2, 0mm, 0mm))
+
+// The tube runs along y; a collar around it is always kept.
+let tube = translate(rotate(cylinder(radius = tube_diameter / 2, height = width + 2mm), 90deg, axis = X),
+                     (reach, 0mm, 0mm))
+let collar = translate(rotate(cylinder(radius = tube_diameter / 2 + wall, height = width), 90deg, axis = X),
+                       (reach, 0mm, 0mm))
+
+// Bolt pads against the wall, and the bolt holes through them.
+let pad = translate(rotate(cylinder(radius = bolt_diameter / 2 + wall, height = 6mm), 90deg, axis = Y), (3mm, 0mm, 0mm))
+let hole = translate(rotate(cylinder(radius = bolt_diameter / 2, height = 8mm), 90deg, axis = Y), (3mm, 0mm, 0mm))
+let s = bolt_spacing / 2
+let pads = union(translate(pad, (0mm, -s, -s)), translate(pad, (0mm, s, -s)),
+                 translate(pad, (0mm, -s, s)), translate(pad, (0mm, s, s)))
+let holes = union(translate(hole, (0mm, -s, -s)), translate(hole, (0mm, s, -s)),
+                  translate(hole, (0mm, -s, s)), translate(hole, (0mm, s, s)))
+
+// Keep the space under the tube clear, for a hand or a cable.
+let access = translate(box(30mm, width + 2mm, 18mm), (reach - 5mm, 0mm, -height / 2 + 9mm))
+
+generate support {
+    domain = space
+    keep = [collar, pads]
+    avoid = [tube, holes, access]
+    fixed = pads
+    loads = [(collar, (0N, 0N, -load))]
+    volume = 0.25
+    material = PETG
+    modulus = 2.1GPa
+}

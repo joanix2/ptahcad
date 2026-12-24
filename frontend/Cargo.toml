@@ -1,0 +1,22 @@
+[package]
+name = "ptahcad-studio"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Web front end of PtahCAD Studio (Dioxus)"
+publish = false
+
+[dependencies]
+dioxus = { version = "0.7", features = ["web"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+web-sys = { version = "0.3", features = ["Window", "Location", "Storage"] }
+gloo-timers = { version = "0.3", features = ["futures"] }
+
+[features]
+default = []
+
+[profile.release]
+opt-level = "z"
+lto = true

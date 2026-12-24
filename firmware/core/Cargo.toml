@@ -1,0 +1,18 @@
+[package]
+name = "ptahcad-core"
+description = "What the program of a PtahCAD board decides, without any hardware"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+heapless.workspace = true
+libm.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# For a chip with 16 KB of memory: fewer servos and buses.
+small = []

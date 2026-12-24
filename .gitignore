@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Rust / Dioxus
+frontend/target/
+frontend/dist/
+
+# Local
+.env
+out/
+*.log
+
+# Program of the boards: the compiler carries it
+firmware/target/
+firmware/built/
+
+# Placer of the boards: the compiler carries its binary
+placer/target/

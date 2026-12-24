@@ -1,0 +1,73 @@
+// What each pin of an STM32G431 in a 48-pin package can do, for the review of a board and
+// for its program (ADR-033): the alternate functions of the datasheet and the number that
+// selects each, as written in the crate stm32-metapac 21.0.0, which takes them from ST's own
+// pin database. DE drives the direction of a half-duplex bus without the program; CHnN is the
+// complement of CHn. A pin with an empty list is only driven or read by the program. PC13 to
+// PC15 are left out: they give no current.
+// Written by scripts/stm32_pins.py.
+
+import pcb.datasheet as d
+
+fn table() = [
+    ("PA0", [("USART2_CTS", 7), ("ADC1_IN1", 0), ("ADC2_IN1", 0), ("TIM2_CH1", 1)]),
+    ("PA1", [("USART2_DE", 7), ("ADC1_IN2", 0), ("ADC2_IN2", 0), ("TIM2_CH2", 1),
+        ("TIM15_CH1N", 9)]),
+    ("PA2", [("LPUART1_TX", 12), ("USART2_TX", 7), ("ADC1_IN3", 0), ("TIM2_CH3", 1),
+        ("TIM15_CH1", 9)]),
+    ("PA3", [("LPUART1_RX", 12), ("USART2_RX", 7), ("ADC1_IN4", 0), ("TIM2_CH4", 1),
+        ("TIM15_CH2", 9)]),
+    ("PA4", [("USART2_CK", 7), ("SPI1_NSS", 5), ("SPI3_NSS", 6), ("ADC2_IN17", 0), ("DAC1_OUT1", 0),
+        ("TIM3_CH2", 2)]),
+    ("PA5", [("SPI1_SCK", 5), ("ADC2_IN13", 0), ("DAC1_OUT2", 0), ("TIM2_CH1", 1)]),
+    ("PA6", [("LPUART1_CTS", 12), ("SPI1_MISO", 5), ("ADC2_IN3", 0), ("TIM3_CH1", 2),
+        ("TIM16_CH1", 1)]),
+    ("PA7", [("SPI1_MOSI", 5), ("ADC2_IN4", 0), ("TIM1_CH1N", 6), ("TIM3_CH2", 2), ("TIM8_CH1N", 4),
+        ("TIM17_CH1", 1)]),
+    ("PA8", [("USART1_CK", 7), ("I2C2_SDA", 4), ("I2C3_SCL", 2), ("TIM1_CH1", 6)]),
+    ("PA9", [("USART1_TX", 7), ("I2C2_SCL", 4), ("I2C3_SMBA", 2), ("TIM1_CH2", 6),
+        ("TIM2_CH3", 10)]),
+    ("PA10", [("USART1_RX", 7), ("SPI2_MISO", 5), ("I2C2_SMBA", 4), ("TIM1_CH3", 6),
+        ("TIM2_CH4", 10)]),
+    ("PA11", [("USART1_CTS", 7), ("USB_DM", 0), ("FDCAN1_RX", 9), ("SPI2_MOSI", 5),
+        ("TIM1_CH1N", 6), ("TIM1_CH4", 11), ("TIM4_CH1", 10)]),
+    ("PA12", [("USART1_DE", 7), ("USB_DP", 0), ("FDCAN1_TX", 9), ("TIM1_CH2N", 6), ("TIM4_CH2", 10),
+        ("TIM16_CH1", 1)]),
+    ("PA13", [("SWDIO", 0), ("USART3_CTS", 7), ("I2C1_SCL", 4), ("TIM4_CH3", 10),
+        ("TIM16_CH1N", 1)]),
+    ("PA14", [("SWCLK", 0), ("USART2_TX", 7), ("I2C1_SDA", 4), ("TIM8_CH2", 5)]),
+    ("PA15", [("UART4_DE", 8), ("USART2_RX", 7), ("SPI1_NSS", 5), ("SPI3_NSS", 6), ("I2C1_SCL", 4),
+        ("TIM2_CH1", 1), ("TIM8_CH1", 2)]),
+    ("PB0", [("ADC1_IN15", 0), ("TIM1_CH2N", 6), ("TIM3_CH3", 2), ("TIM8_CH2N", 4)]),
+    ("PB1", [("LPUART1_DE", 12), ("ADC1_IN12", 0), ("TIM1_CH3N", 6), ("TIM3_CH4", 2),
+        ("TIM8_CH3N", 4)]),
+    ("PB2", [("I2C3_SMBA", 4), ("ADC2_IN12", 0)]),
+    ("PB3", [("SWO", 0), ("USART2_TX", 7), ("SPI1_SCK", 5), ("SPI3_SCK", 6), ("TIM2_CH2", 1),
+        ("TIM8_CH1N", 4)]),
+    ("PB4", [("USART2_RX", 7), ("SPI1_MISO", 5), ("SPI3_MISO", 6), ("TIM3_CH1", 2),
+        ("TIM8_CH2N", 4), ("TIM16_CH1", 1)]),
+    ("PB5", [("USART2_CK", 7), ("SPI1_MOSI", 5), ("SPI3_MOSI", 6), ("I2C1_SMBA", 4),
+        ("I2C3_SDA", 8), ("TIM3_CH2", 2), ("TIM8_CH3N", 3), ("TIM17_CH1", 10)]),
+    ("PB6", [("USART1_TX", 7), ("TIM4_CH1", 2), ("TIM8_CH1", 5), ("TIM16_CH1N", 1)]),
+    ("PB7", [("UART4_CTS", 14), ("USART1_RX", 7), ("I2C1_SDA", 4), ("TIM3_CH4", 10),
+        ("TIM4_CH2", 2), ("TIM17_CH1N", 1)]),
+    ("PB8", [("BOOT0", 0), ("USART3_RX", 7), ("FDCAN1_RX", 9), ("I2C1_SCL", 4), ("TIM4_CH3", 2),
+        ("TIM8_CH2", 10), ("TIM16_CH1", 1)]),
+    ("PB9", [("USART3_TX", 7), ("FDCAN1_TX", 9), ("I2C1_SDA", 4), ("TIM1_CH3N", 12),
+        ("TIM4_CH4", 2), ("TIM8_CH3", 10), ("TIM17_CH1", 1)]),
+    ("PB10", [("LPUART1_RX", 8), ("USART3_TX", 7), ("TIM2_CH3", 1)]),
+    ("PB11", [("LPUART1_TX", 8), ("USART3_RX", 7), ("ADC1_IN14", 0), ("ADC2_IN14", 0),
+        ("TIM2_CH4", 1)]),
+    ("PB12", [("LPUART1_DE", 8), ("USART3_CK", 7), ("SPI2_NSS", 5), ("I2C2_SMBA", 4),
+        ("ADC1_IN11", 0)]),
+    ("PB13", [("LPUART1_CTS", 8), ("USART3_CTS", 7), ("SPI2_SCK", 5), ("TIM1_CH1N", 6)]),
+    ("PB14", [("USART3_DE", 7), ("SPI2_MISO", 5), ("ADC1_IN5", 0), ("TIM1_CH2N", 6),
+        ("TIM15_CH1", 1)]),
+    ("PB15", [("SPI2_MOSI", 5), ("ADC2_IN15", 0), ("TIM1_CH3N", 4), ("TIM15_CH1N", 2),
+        ("TIM15_CH2", 1)]),
+    ("PF0", [("SPI2_NSS", 5), ("I2C2_SDA", 4), ("ADC1_IN10", 0), ("TIM1_CH3N", 6)]),
+    ("PF1", [("SPI2_SCK", 5), ("ADC2_IN10", 0)]),
+]
+
+// Any pin can also be driven or read by the program: GPIO.
+fn functions() = flatten(
+    [concat([d.can(p[0], "GPIO")], [d.can(p[0], f[0], f[1]) for f in p[1]]) for p in table()])

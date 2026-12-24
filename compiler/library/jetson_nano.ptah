@@ -1,0 +1,14 @@
+// @label Jetson Nano (kit de développement)
+// @category Électronique
+// @source NVIDIA et Waveshare : 100 × 80 mm
+// @note Trous et masse à vérifier sur la carte avant de percer.
+import catalog.computers
+
+let jnano_data = computers.jetson_nano()
+let jnano_envelope = jnano_data.body
+
+component jetson_nano {
+    material = lumped(jnano_data.mass)
+    geometry = jnano_envelope
+    interface jnano_mount = mount(axis = (0, 0, -1))
+}

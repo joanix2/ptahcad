@@ -1,0 +1,14 @@
+// @label Jetson Orin Nano Super (kit de développement)
+// @category Électronique
+// @source NVIDIA : 176 g, 7 à 25 W ; forme reprise de l'ancien ptahcad (carte, module, dissipateur, ventilateur)
+// @note Trous de fixation estimés sur photos : à vérifier avant de percer.
+import catalog.computers
+
+let jetson_data = computers.jetson_orin_nano()
+let jetson_envelope = jetson_data.body
+
+component jetson_orin_nano {
+    material = lumped(jetson_data.mass)
+    geometry = jetson_envelope
+    interface jetson_mount = mount(axis = (0, 0, -1))
+}

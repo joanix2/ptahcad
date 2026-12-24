@@ -1,0 +1,35 @@
+// Validation case 3 (brief §18): two parts and one limited revolute joint.
+// No position is written in the assembly: the arm is placed by mating its
+// hub with the base's output shaft.
+module examples.hinge
+
+param base_size: Length = 40mm
+param base_height: Length = 10mm
+param arm_length: Length = 80mm
+param arm_width: Length = 10mm
+param arm_thickness: Length = 5mm
+
+part base {
+    material = PLA
+    geometry = box(base_size, base_size, base_height)
+    interface foot = mount(origin = (0mm, 0mm, -base_height / 2), axis = (0, 0, -1))
+    interface pivot = output(origin = (0mm, 0mm, base_height / 2))
+}
+
+part arm {
+    material = PLA
+    // The arm starts at its hub (the local origin) and extends along +X.
+    geometry = translate(
+        box(arm_length, arm_width, arm_thickness),
+        (arm_length / 2 - arm_width / 2, 0mm, arm_thickness / 2)
+    )
+    interface hub = bore(axis = (0, 0, -1))
+    interface tip = mount(origin = (arm_length - arm_width / 2, 0mm, arm_thickness))
+}
+
+assembly hinge {
+    instance b = base
+    instance a = arm
+    ground b.foot
+    joint pivot = revolute(b.pivot, a.hub, (-90deg, 90deg))
+}

@@ -1,0 +1,43 @@
+"""Geometry IR (milestone 2): backend-independent solids, in SI metres and radians."""
+
+from ptahcad.geometry.ir import (
+    GEOMETRY_FORMAT_VERSION,
+    ArcSeg,
+    Box,
+    Cone,
+    Cylinder,
+    Difference,
+    Extrude,
+    Intersection,
+    LineSeg,
+    MeshFile,
+    Profile,
+    Revolve,
+    Rotate,
+    Shape,
+    Sphere,
+    Translate,
+    Union,
+    to_json,
+)
+
+__all__ = [
+    "GEOMETRY_FORMAT_VERSION",
+    "ArcSeg",
+    "Box",
+    "Cone",
+    "Cylinder",
+    "Difference",
+    "Extrude",
+    "Intersection",
+    "LineSeg",
+    "MeshFile",
+    "Profile",
+    "Revolve",
+    "Rotate",
+    "Shape",
+    "Sphere",
+    "Translate",
+    "Union",
+    "to_json",
+]

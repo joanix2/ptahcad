@@ -1,0 +1,10 @@
+// Deliberately invalid: shows the structured diagnostics an LLM receives.
+module examples.invalid_units
+
+param width: Length = 40mm
+param tilt: Angle = 15deg
+unknown depth: Length in [30mm, 10mm]
+
+let bad_sum = width + tilt
+let typo = widht * 2
+require depth >= 4mm

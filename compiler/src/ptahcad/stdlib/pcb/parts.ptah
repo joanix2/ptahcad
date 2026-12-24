@@ -1,0 +1,115 @@
+// Common parts for boards (ADR-024): passives, LEDs and pads, and the bodies of
+// a few packages. Each returns a chip record of pcb.layout.
+
+import pcb.layout as b
+import pcb.circuit as e
+import pcb.datasheet as d
+
+// A package body: a block of w x d x h standing on z = 0, centred.
+fn package(w: Length, d: Length, h: Length) -> Solid = translate(box(w, d, h), (0mm, 0mm, h / 2))
+
+// Passives: give the resistance or capacitance to simulate them (ADR-025); the
+// `value` text is what the BOM prints. `hold`: the voltage a capacitor bears; 0, not stated.
+fn resistor_0402(value: Text = "", lcsc: Text = "", r: Resistance = 0ohm) = b.chip(
+    "Resistor_SMD:R_0402_1005Metric", [("p1", "1"), ("p2", "2")], package(1mm, 0.5mm, 0.35mm),
+    value = value, lcsc = lcsc,
+    model = if r > 0ohm then [e.resistor("p1", "p2", r)] else [], facts = d.resistor(62.5mW, 50V))
+
+fn capacitor_0402(value: Text = "", lcsc: Text = "", c: Capacitance = 0F, hold: Voltage = 0V) = b.chip(
+    "Capacitor_SMD:C_0402_1005Metric", [("p1", "1"), ("p2", "2")], package(1mm, 0.5mm, 0.5mm),
+    value = value, lcsc = lcsc, model = if c > 0F then [e.capacitor("p1", "p2", c)] else [], facts = holding(hold))
+fn holding(hold: Voltage, polar: Bool = false) = if hold > 0V then d.capacitor(hold, polar) else []
+
+fn resistor_0603(value: Text = "", lcsc: Text = "", r: Resistance = 0ohm) = b.chip(
+    "Resistor_SMD:R_0603_1608Metric", [("p1", "1"), ("p2", "2")], package(1.6mm, 0.8mm, 0.45mm),
+    value = value, lcsc = lcsc,
+    model = if r > 0ohm then [e.resistor("p1", "p2", r)] else [])
+
+// A LED: `vf` across it at 1 mA (2 V red, 2.8 V blue or white).
+fn led_0402(value: Text = "LED", lcsc: Text = "", vf: Voltage = 2V) = b.chip(
+    "LED_SMD:LED_0402_1005Metric", [("K", "1"), ("A", "2")], package(1mm, 0.5mm, 0.4mm),
+    value = value, lcsc = lcsc, model = [e.diode("A", "K", vf)], facts = [d.amps("A", 20mA)])
+fn led_0603(value: Text = "LED", lcsc: Text = "", vf: Voltage = 2V) = b.chip(
+    "LED_SMD:LED_0603_1608Metric", [("K", "1"), ("A", "2")], package(1.6mm, 0.8mm, 0.6mm),
+    value = value, lcsc = lcsc, model = [e.diode("A", "K", vf)], facts = [d.amps("A", 20mA)])
+fn led_0805(value: Text = "LED", lcsc: Text = "", vf: Voltage = 2V) = b.chip(
+    "LED_SMD:LED_0805_2012Metric", [("K", "1"), ("A", "2")], package(2mm, 1.25mm, 0.8mm),
+    value = value, lcsc = lcsc, model = [e.diode("A", "K", vf)], facts = [d.amps("A", 20mA)])
+
+// A crystal in a 3.2 x 2.5 mm case, whose lid is grounded.
+fn crystal_3225(value: Text, lcsc: Text = "") = b.chip(
+    "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm", [("X1", "1"), ("GND", "2,4"), ("X2", "3")], package(3.2mm, 2.5mm, 0.8mm),
+    value = value, lcsc = lcsc, description = "crystal", facts = [d.level("X1"), d.level("X2")])
+
+// A round copper pad for a wire, a pogo pin or a probe: nothing to buy or to place.
+fn pad() = b.chip("TestPoint:TestPoint_Pad_D1.0mm", [("p", "1")],
+    translate(cylinder(0.5mm, 0.05mm), (0mm, 0mm, 0.025mm)), value = "pad")
+
+// Plated holes to solder a wire: 22 AWG, and thicker.
+fn lead_pad() = b.chip("TestPoint:TestPoint_THTPad_D2.5mm_Drill1.2mm", [("p", "1")],
+    translate(cylinder(1.25mm, 0.05mm), (0mm, 0mm, 0.025mm)), value = "wire")
+fn wire_pad() = b.chip("TestPoint:TestPoint_THTPad_D3.0mm_Drill1.5mm", [("p", "1")],
+    translate(cylinder(1.5mm, 0.05mm), (0mm, 0mm, 0.025mm)), value = "wire")
+
+// Any part with two pads; polarised ones have their + (or cathode) on pad 1.
+fn two_pads(footprint: Text, body: Solid, value: Text = "", lcsc: Text = "", description: Text = "",
+            mpn: Text = "", model = [], facts = []) = b.chip(
+    footprint, [("p1", "1"), ("p2", "2")], body, value = value, lcsc = lcsc, mpn = mpn,
+    description = description, model = model, facts = facts)
+
+fn capacitor_0805(value: Text = "", lcsc: Text = "", c: Capacitance = 0F, hold: Voltage = 0V) = two_pads(
+    "Capacitor_SMD:C_0805_2012Metric", package(2mm, 1.25mm, 1.25mm), value, lcsc = lcsc,
+    model = if c > 0F then [e.capacitor("p1", "p2", c)] else [], facts = holding(hold))
+fn capacitor_1206(value: Text = "", lcsc: Text = "", c: Capacitance = 0F, hold: Voltage = 0V) = two_pads(
+    "Capacitor_SMD:C_1206_3216Metric", package(3.2mm, 1.6mm, 1.6mm), value, lcsc = lcsc,
+    model = if c > 0F then [e.capacitor("p1", "p2", c)] else [], facts = holding(hold))
+// SMD electrolytics: p1 is the +.
+fn electrolytic_10(value: Text = "", lcsc: Text = "", c: Capacitance = 0F, hold: Voltage = 0V) = two_pads(
+    "Capacitor_SMD:CP_Elec_10x10.5", translate(cylinder(5mm, 10.5mm), (0mm, 0mm, 5.25mm)), value, lcsc = lcsc,
+    model = if c > 0F then [e.capacitor("p1", "p2", c)] else [], facts = holding(hold, true))
+fn electrolytic_8(value: Text = "", lcsc: Text = "", c: Capacitance = 0F, hold: Voltage = 0V) = two_pads(
+    "Capacitor_SMD:CP_Elec_8x10.5", translate(cylinder(4mm, 10.5mm), (0mm, 0mm, 5.25mm)), value, lcsc = lcsc,
+    model = if c > 0F then [e.capacitor("p1", "p2", c)] else [], facts = holding(hold, true))
+fn tantalum_d(value: Text = "") = two_pads("Capacitor_Tantalum_SMD:CP_EIA-7343-31_Kemet-D",
+    package(7.3mm, 4.3mm, 3.1mm), value)
+fn shunt_2512(value: Text, lcsc: Text = "", r: Resistance = 0ohm) = two_pads(
+    "Resistor_SMD:R_2512_6332Metric", package(6.3mm, 3.2mm, 0.6mm), value, lcsc = lcsc,
+    description = "current shunt, 1 %", model = if r > 0ohm then [e.resistor("p1", "p2", r)] else [],
+    facts = [d.watts(2W)])
+fn shunt_1206(value: Text, lcsc: Text = "", r: Resistance = 0ohm) = two_pads(
+    "Resistor_SMD:R_1206_3216Metric", package(3.2mm, 1.6mm, 0.6mm), value, lcsc = lcsc,
+    description = "current shunt, 1 %", model = if r > 0ohm then [e.resistor("p1", "p2", r)] else [],
+    facts = [d.watts(1W)])
+// A fuse soldered on the board, for the day a part fails: what blows it is not what a person
+// plugs wrong. It carries for good three quarters of what is written on it.
+fn fuse_1206(value: Text, rating: Current, lcsc: Text = "", r: Resistance = 5mohm) = two_pads(
+    "Fuse:Fuse_1206_3216Metric", package(3.2mm, 1.6mm, 0.7mm), value, lcsc = lcsc, description = "fuse",
+    model = [e.resistor("p1", "p2", r)], facts = [d.amps("p1", 0.75 * rating)])
+// Sunlord MWSA0603S: 7 x 6.6 x 3 mm, moulded; `wire` is the resistance of its winding.
+fn inductor_7x6(value: Text, lcsc: Text, l: Inductance, wire: Resistance, most: Current) = two_pads(
+    "Inductor_SMD:L_Sunlord_MWSA0603S", package(7mm, 6.6mm, 3mm), value, lcsc = lcsc, description = "power inductor",
+    model = [e.inductor("p1", "~wire", l), e.resistor("~wire", "p2", wire)], facts = [d.amps("p1", most)])
+// Sunlord SWPA4030: 4 x 4 x 3 mm; `most` for its heating: 3.9 uH, 2.1 A; 6.8 uH, 1.6 A.
+fn inductor_4030(value: Text, lcsc: Text = "", l: Inductance = 0H, most: Current = 2.1A) = two_pads(
+    "Inductor_SMD:L_Sunlord_SWPA4030S", package(4mm, 4mm, 3mm), value, lcsc = lcsc,
+    model = if l > 0H then [e.inductor("p1", "p2", l)] else [], facts = [d.amps("p1", most)])
+fn inductor_10(value: Text) = two_pads("Inductor_SMD:L_10.4x10.4_H4.8", package(10.4mm, 10.4mm, 4.8mm), value)
+// Diodes: p1 is the cathode.
+fn diode_sma(value: Text) = two_pads("Diode_SMD:D_SMA", package(4.3mm, 2.6mm, 2.2mm), value)
+// A suppressor lets nothing through up to `quiet`; over it, it takes the voltage peaks.
+fn diode_smb(value: Text, lcsc: Text = "", quiet: Voltage = 0V) =
+    two_pads("Diode_SMD:D_SMB", package(4.6mm, 3.9mm, 2.3mm), value, lcsc = lcsc,
+             facts = if quiet > 0V then [d.volts("p1", "p2", -1V, quiet, share = 1)] else [])
+// A Zener diode: it lets nothing through up to `v`, then holds it; 0.5 W.
+fn zener_sod123(value: Text, v: Voltage, lcsc: Text = "") = two_pads(
+    "Diode_SMD:D_SOD-123", package(3.7mm, 1.6mm, 1.1mm), value, lcsc = lcsc, description = "Zener diode",
+    model = [e.diode("p2", "p1", 0.8V, 5mA), e.diode("p1", "~knee", 0.7V, 5mA, 1), e.voltage("~knee", "p2", v - 0.7V)],
+    facts = [d.watts(500mW)])
+// A small fast diode, 75 V, 150 mA.
+fn signal_diode() = two_pads("Diode_SMD:D_SOD-123", package(3.7mm, 1.6mm, 1.1mm), "1N4148W", lcsc = "C81598",
+    description = "diode, 75 V, 150 mA", model = [e.diode("p2", "p1", 0.7V, 10mA)],
+    facts = [d.volts("p1", "p2", -1.2V, 75V), d.amps("p2", 150mA)])
+// Schottky, 40 V, 1 A.
+fn b5819w() = two_pads("Diode_SMD:D_SOD-123", package(3.7mm, 1.6mm, 1.1mm), "B5819W", lcsc = "C8598",
+    description = "Schottky diode, 40 V, 1 A", model = [e.diode("p2", "p1", 0.3V, 100mA, 1)],
+    facts = [d.volts("p1", "p2", -1V, 40V), d.amps("p2", 1A)])

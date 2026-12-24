@@ -1,0 +1,14 @@
+// @label Carte moteurs BTT SKR Pico
+// @category Électronique
+// @source cnx-software.com : 85 × 56 mm, quatre pilotes TMC2209, 12 ou 24 V ; tinytronics.nl : mêmes trous qu'un Raspberry Pi
+// @note Connecteurs résumés par leur encombrement. Masse et hauteur estimées.
+import catalog.modules
+
+let skr_data = modules.skr_pico()
+let skr_envelope = skr_data.body
+
+component skr_pico {
+    material = lumped(skr_data.mass)
+    geometry = skr_envelope
+    interface skr_mount = mount(axis = (0, 0, -1))
+}

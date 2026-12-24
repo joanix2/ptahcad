@@ -1,0 +1,14 @@
+// @label Raspberry Pi 5
+// @category Électronique
+// @source Plan mécanique Raspberry Pi 5 : 85 × 56 mm, mêmes trous que le Pi 4
+// @note Connecteurs résumés par leur encombrement.
+import catalog.computers
+
+let rpi5_data = computers.raspberry_pi_5()
+let rpi5_envelope = rpi5_data.body
+
+component raspberry_pi_5 {
+    material = lumped(rpi5_data.mass)
+    geometry = rpi5_envelope
+    interface rpi5_mount = mount(axis = (0, 0, -1))
+}

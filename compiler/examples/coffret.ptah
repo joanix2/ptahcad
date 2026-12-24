@@ -1,0 +1,147 @@
+// Milestone 6: a laser-cut box with a hinged lid and its 3D-printed knob.
+// One source drives both: the knob stem follows the hole cut in the lid,
+// and the stem length follows the plywood thickness.
+//   ptahcad build examples/coffret.ptah --out build/coffret
+// writes knob, knob_washer and the closed box (STEP, STL), decoupe-sheet1..n.svg
+// and decoupe.json.
+module examples.coffret
+
+import laser.box
+
+param plywood: Length = 3mm
+param hole_diameter: Length = 4mm
+param clearance: Length = 0.2mm
+
+// Inside 210 x 210 x 210 mm; the lid part is 30 mm high, outside. The box is
+// drawn by the library laser.box, itself written in the language (ADR-022).
+let coffret = box.tray(
+    (210mm, 210mm, 210mm),
+    t = plywood,
+    inside = true,
+    lid_height = 30mm,
+    finger = 10mm,
+    hinges = 2,
+    hinge_hole = 2.2mm,
+    hinge_spacing = 10mm,
+    hinge_offset = 4mm,
+    window_margin = 30mm,
+    window_radius = 8mm,
+    handle_hole = hole_diameter)
+
+// The box in two parts, the case and its lid, joined on the hinge line: the
+// lid opens up to 110 degrees.
+part coffret_body {
+    geometry = coffret.body
+    interface foot = mount(axis = (0, 0, -1))
+    interface hinge = shaft(origin = coffret.hinge, axis = (-1, 0, 0), xaxis = (0, 0, 1))
+}
+
+part coffret_lid {
+    geometry = coffret.lid
+    interface hinge = bore(origin = coffret.hinge, axis = (1, 0, 0), xaxis = (0, 0, 1))
+}
+
+assembly coffret_assembled {
+    instance body = coffret_body
+    instance lid = coffret_lid
+    ground body.foot
+    joint opening = revolute(body.hinge, lid.hinge, (0deg, 110deg))
+}
+
+// Its ten plates, nested on sheets of plywood.
+laser_cut decoupe {
+    parts = coffret.plates
+    thickness = plywood
+    kerf = 0.1mm
+    sheet = (420mm, 297mm)
+    gap = 3mm
+}
+
+// The knob comes in two printed parts glued together through the lid hole:
+// a ball on a flared neck above, a washer with a stem below. Both print flat
+// side down without supports. Sketch x is the radius, sketch y the height.
+
+// Top part: flange, cone tangent to the ball, socket for the stem.
+sketch ball_profile {
+    let socket_radius = hole_diameter / 2 - clearance / 2 + 0.1mm   // glue gap
+
+    point p0 = (0mm, 4mm)
+    point p1 = (2mm, 4mm)
+    point p2 = (2mm, 0mm)
+    point p3 = (7mm, 0mm)
+    point p4 = (7mm, 2mm)
+    point n1 = (5mm, 2mm)
+    point n2 = (9mm, 12mm)
+    point c = (0mm, 16mm)
+    point top = (0mm, 26mm)
+
+    edge socket_end = line(p0, p1)
+    edge socket = line(p1, p2)
+    edge base = line(p2, p3)
+    edge rim = line(p3, p4)
+    edge shoulder = line(p4, n1)
+    edge neck = line(n1, n2)
+    edge ball = arc(c, n2, top)
+    edge axis = line(top, p0)
+
+    constrain p0.x == 0mm
+    constrain p2.y == 0mm
+    constrain c.x == 0mm
+    constrain horizontal(socket_end)
+    constrain vertical(socket)
+    constrain horizontal(base)
+    constrain vertical(rim)
+    constrain horizontal(shoulder)
+    constrain vertical(axis)
+    constrain length(socket_end) == socket_radius
+    constrain length(socket) == 4mm
+    constrain p3.x == 7mm
+    constrain length(rim) == 2mm
+    constrain n1.x == 5mm
+    constrain tangent(neck, ball)
+    constrain radius(ball) == 10mm
+    constrain c.y == 16mm
+}
+
+// Bottom part, inside the lid: a washer whose stem crosses the plywood and
+// stops 0.2 mm short of the bottom of the socket.
+sketch washer_profile {
+    let stem_radius = hole_diameter / 2 - clearance / 2
+
+    point o = (0mm, 0mm)
+    point w1 = (7mm, 0mm)
+    point w2 = (7mm, 2.5mm)
+    point s1 = (2mm, 2.5mm)
+    point s2 = (2mm, 9mm)
+    point tip = (0mm, 9mm)
+
+    edge base = line(o, w1)
+    edge rim = line(w1, w2)
+    edge face = line(w2, s1)
+    edge stem = line(s1, s2)
+    edge stem_end = line(s2, tip)
+    edge axis = line(tip, o)
+
+    constrain o.x == 0mm
+    constrain o.y == 0mm
+    constrain horizontal(base)
+    constrain vertical(rim)
+    constrain horizontal(face)
+    constrain vertical(stem)
+    constrain horizontal(stem_end)
+    constrain vertical(axis)
+    constrain length(base) == 7mm
+    constrain length(rim) == 2.5mm
+    constrain length(stem_end) == stem_radius
+    constrain length(stem) == plywood + 4mm - 0.2mm
+}
+
+part knob {
+    material = PLA
+    geometry = revolve(ball_profile, 360deg)
+}
+
+part knob_washer {
+    material = PLA
+    geometry = revolve(washer_profile, 360deg)
+}

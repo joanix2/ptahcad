@@ -1,0 +1,13 @@
+// @label Batterie LiPo 3S 2200 mAh
+// @category Énergie
+// @source Page HobbyKing : Zippy Compact 25C, 11,1 V, 181 g, 107 × 34 × 24 mm
+import catalog.batteries
+
+let lipo3s2_data = batteries.lipo_3s_2200()
+let lipo3s2_envelope = translate(lipo3s2_data.body, (0mm, 0mm, lipo3s2_data.height / 2))
+
+component lipo_3s_2200 {
+    material = lumped(lipo3s2_data.mass)
+    geometry = lipo3s2_envelope
+    interface lipo3s2_base = mount(axis = (0, 0, -1))
+}

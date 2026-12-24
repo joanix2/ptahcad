@@ -1,0 +1,15 @@
+// @label Servomoteur série STS3215 12 V
+// @category Actionneurs
+// @source Fiche Waveshare ST3215 (30 kgf·cm et 2,7 A sous 12 V, 6 à 12,6 V) ; vis et axe relevés sur le modèle 3D de SO-ARM100
+// @note Même boîtier que le 7,4 V. Se branche directement sur une batterie LiPo 3S.
+import catalog.servos
+
+let sts3215_12v_data = servos.sts3215_12v()
+let sts3215_12v_envelope = sts3215_12v_data.body
+
+component sts3215_12v {
+    material = lumped(sts3215_12v_data.mass)
+    geometry = sts3215_12v_envelope
+    interface sts3215_12v_mount = mount(axis = (0, 0, -1))
+    interface sts3215_12v_shaft = output(origin = (sts3215_12v_data.shaft_x, 0mm, sts3215_12v_data.face_z))
+}

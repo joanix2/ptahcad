@@ -1,0 +1,20 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+dist/
+build/
+# Graphify output is regenerated with `make graph` (reproducible, local only).
+graphify-out/
+.audit-requirements.txt
+*.stl
+*.step
+MUJOCO_LOG.TXT
+
+# Scanned objects of the reference library are sources, not build outputs (ADR-030).
+!library/scans/*.stl

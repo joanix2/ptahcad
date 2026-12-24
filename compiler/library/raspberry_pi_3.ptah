@@ -1,0 +1,14 @@
+// @label Raspberry Pi 3 modèle B
+// @category Électronique
+// @source Fiche technique Raspberry Pi 3B : 85 × 56 × 17 mm, mêmes trous que le Pi 4
+// @note Connecteurs résumés par leur encombrement (USB/Ethernet ~16 mm de haut).
+import catalog.computers
+
+let rpi3_data = computers.raspberry_pi_3()
+let rpi3_envelope = rpi3_data.body
+
+component raspberry_pi_3 {
+    material = lumped(rpi3_data.mass)
+    geometry = rpi3_envelope
+    interface rpi3_mount = mount(axis = (0, 0, -1))
+}

@@ -1,0 +1,13 @@
+// @label Batterie LiPo 2S 2200 mAh
+// @category Énergie
+// @source Page HobbyKing : Turnigy 40C, 7,4 V, 122 g, 106 × 35 × 16 mm
+import catalog.batteries
+
+let lipo2s2_data = batteries.lipo_2s_2200()
+let lipo2s2_envelope = translate(lipo2s2_data.body, (0mm, 0mm, lipo2s2_data.height / 2))
+
+component lipo_2s_2200 {
+    material = lumped(lipo2s2_data.mass)
+    geometry = lipo2s2_envelope
+    interface lipo2s2_base = mount(axis = (0, 0, -1))
+}

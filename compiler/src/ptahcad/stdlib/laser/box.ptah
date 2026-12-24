@@ -1,0 +1,375 @@
+// Finger-jointed boxes cut by laser, written in the DSL itself (ADR-022).
+//
+// Five kinds of lid, one function each:
+//   tray    the box is cut across into a bottom part and a lid part, both open
+//           trays of five panels; hinges are screwed flat on the back;
+//   living  the back bends over the top through a field of slits and is the lid;
+//   metal   a flat lid on metal hinges screwed to the back;
+//   closed  a closed cube of six panels;
+//   open    an open box of five panels.
+//
+// Each returns a record:
+//   panels     each panel as {w, h, outline, holes, window, slits}, drawn flat;
+//   plates     each panel as a Solid lying flat (z from 0 to t): give it to a
+//              laser_cut with `parts = b.plates`;
+//   assembled  the box closed, as one Solid (x along its length, y its depth);
+//   body, lid  tray and metal only: the two halves apart, the lid closed, and
+//   hinge      a point of the hinge line (along x), to join them by a revolute joint;
+//   size       outside size; plexi: the acrylic plate under a window, or 0mm.
+//
+// The box is measured outside with `size`, or inside with `inside = true`.
+// No grip: notch = false and handle_hole = 0mm. No window: window_margin = 0mm.
+
+import laser.joints as j
+
+type Point = (Length, Length)
+type Hole = (Length, Length, Length)        // x, y, radius
+type Slit = (Length, Length, Length)        // x0, y, x1
+type Vec = (Scalar, Scalar, Scalar)
+
+// ---- Panels ------------------------------------------------------------------
+
+fn panel(w: Length, h: Length, bottom, right, top, left, holes: List[Hole] = [],
+         window: List[Point] = [], slits: List[Slit] = [], corner: Point = (0mm, 0mm),
+         corner_radius: Length = 0mm) = {
+    w = w, h = h,
+    outline = j.fillet(j.outline(w, h, bottom, right, top, left), corner, corner_radius),
+    holes = holes, window = window, slits = slits,
+}
+
+// A panel as a plate lying flat, from z = 0 to t. Slits are slots `slit_width` wide.
+fn plate(p, t: Length, slit_width: Length = 0.3mm) -> Solid = difference(
+    extrude(polygon(p.outline), t),
+    concat(
+        [translate(cylinder(h[2], 3 * t), (h[0], h[1], 0mm)) for h in p.holes],
+        if len(p.window) >= 3 then [translate(extrude(polygon(p.window), 3 * t), (0mm, 0mm, -t))]
+        else [],
+        [translate(box(s[2] - s[0], slit_width, 3 * t), ((s[0] + s[2]) / 2, s[1], 0mm))
+         for s in p.slits]))
+
+fn outside(size: (Length, Length, Length), t: Length, inside: Bool, walls: Scalar) =
+    if inside then (size[0] + 2 * t, size[1] + 2 * t, size[2] + walls * t) else size
+
+fn hinge_x(lx: Length, hinges: Scalar, t: Length, spacing: Length) -> List[Length] {
+    let n = max(0, min(4, hinges))
+    let margin = max(t + spacing / 2 + 6mm, 0.18 * lx)
+    return if n == 0 then [] else (if n == 1 then [lx / 2]
+        else [margin + (lx - 2 * margin) * i / (n - 1) for i in range(n)])
+}
+
+fn hinge_holes(xs: List[Length], y: Length, spacing: Length, d: Length) -> List[Hole] =
+    flatten([[(x - spacing / 2, y, d / 2), (x + spacing / 2, y, d / 2)] for x in xs])
+
+// Hole(s) for a printed knob, centred across a panel of width w at height y.
+fn grip_holes(w: Length, y: Length, d: Length, count: Scalar, spacing: Length) -> List[Hole] =
+    if d <= 0mm then [] else (if max(1, min(2, count)) == 1 then [(w / 2, y, d / 2)]
+        else [(w / 2 - spacing / 2, y, d / 2), (w / 2 + spacing / 2, y, d / 2)])
+
+// The window of a lid of size w x h: a rounded rectangle `margin` inside its edges.
+fn window(w: Length, h: Length, margin: Length, radius: Length) -> List[Point] =
+    if margin <= 0mm or w - 2 * margin < 10mm or h - 2 * margin < 10mm then []
+    else j.rounded_rect(margin, margin, w - margin, h - margin, radius)
+
+fn plexi(w: Length, h: Length, margin: Length, overlap: Length, inside_w: Length,
+         inside_h: Length) -> (Length, Length) =
+    if margin <= 0mm or w - 2 * margin < 10mm or h - 2 * margin < 10mm then (0mm, 0mm)
+    else (min(w - 2 * margin + 2 * overlap, inside_w), min(h - 2 * margin + 2 * overlap, inside_h))
+
+fn grip_height(h: Length, t: Length, d: Length, margin: Length) =
+    if margin > 0mm then max(margin / 2, t + d / 2 + 2mm) else h / 2
+
+// ---- Placing plates in the box -------------------------------------------------
+
+fn cross(a: Vec, b: Vec) -> Vec =
+    (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+fn dot(a: Vec, b: Vec) -> Scalar = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+// A plate (z from 0 to t) put at `origin` with its x along u, its y along v and
+// its thickness along w, whichever side of the plane (u, v) w points to.
+fn put(plate: Solid, t: Length, origin: (Length, Length, Length), u: Vec, v: Vec, w: Vec)
+        -> Solid =
+    if dot(cross(u, v), w) > 0 then place(plate, origin, u, v)
+    else place(plate, (origin[0] + t * w[0], origin[1] + t * w[1], origin[2] + t * w[2]), u, v)
+
+fn neg(v: Vec) -> Vec = (-v[0], -v[1], -v[2])
+
+// ---- Tray: a bottom part and a lid part ------------------------------------------
+
+fn tray(size: (Length, Length, Length), t: Length = 3mm, inside: Bool = false,
+        lid_height: Length = 30mm, finger: Length = 10mm, hinges: Scalar = 2,
+        hinge_hole: Length = 2.2mm, hinge_spacing: Length = 10mm, hinge_offset: Length = 4mm,
+        notch: Bool = false, notch_width: Length = 30mm, handle_hole: Length = 0mm,
+        handle_holes: Scalar = 1, handle_spacing: Length = 32mm, window_margin: Length = 0mm,
+        window_radius: Length = 8mm, plexi_overlap: Length = 10mm, slit_width: Length = 0.3mm) {
+    let s = outside(size, t, inside, 2)
+    let lx = s[0]
+    let wy = s[1]
+    let hz = s[2]
+    let hl = max(t + 1mm, min(lid_height, hz - t - 1mm))
+    let hb = hz - hl
+    let xs = hinge_x(lx, hinges, t, hinge_spacing)
+    let notch_r = min(notch_width / 2, hl - t - 2mm, lx / 4)
+    let lid_top_edge = if notch and notch_r > 1.5mm then j.notch_edge(lx, notch_r) else j.plain(0mm, lx)
+    let bottom_edges = [j.bottom_edge(lx, t, finger), j.bottom_edge(wy, t, finger)]
+    let panels = {
+        bottom = panel(lx, wy, bottom_edges[0], bottom_edges[1], bottom_edges[0], bottom_edges[1]),
+        front = panel(lx, hb, j.wall_edge(lx, t, finger), j.front_upright(hb, hb, t, finger),
+                      j.plain(0mm, lx), j.front_upright(hb, hb, t, finger)),
+        back = panel(lx, hb, j.wall_edge(lx, t, finger), j.front_upright(hb, hb, t, finger),
+                     j.plain(0mm, lx), j.front_upright(hb, hb, t, finger),
+                     holes = hinge_holes(xs, hb - hinge_offset, hinge_spacing, hinge_hole)),
+        left = panel(wy, hb, j.side_edge(wy, t, finger), j.side_upright(hb, hb, t, finger),
+                     j.plain(0mm, wy), j.side_upright(hb, hb, t, finger)),
+        right = panel(wy, hb, j.side_edge(wy, t, finger), j.side_upright(hb, hb, t, finger),
+                      j.plain(0mm, wy), j.side_upright(hb, hb, t, finger)),
+        lid_top = panel(lx, wy, bottom_edges[0], bottom_edges[1], bottom_edges[0],
+                        bottom_edges[1],
+                        holes = grip_holes(lx, grip_height(wy, t, handle_hole, window_margin),
+                                           handle_hole, handle_holes, handle_spacing),
+                        window = window(lx, wy, window_margin, window_radius)),
+        lid_front = panel(lx, hl, j.wall_edge(lx, t, finger), j.front_upright(hl, hl, t, finger),
+                          lid_top_edge, j.front_upright(hl, hl, t, finger)),
+        lid_back = panel(lx, hl, j.wall_edge(lx, t, finger), j.front_upright(hl, hl, t, finger),
+                         j.plain(0mm, lx), j.front_upright(hl, hl, t, finger),
+                         holes = hinge_holes(xs, hl - hinge_offset, hinge_spacing, hinge_hole)),
+        lid_left = panel(wy, hl, j.side_edge(wy, t, finger), j.side_upright(hl, hl, t, finger),
+                         j.plain(0mm, wy), j.side_upright(hl, hl, t, finger)),
+        lid_right = panel(wy, hl, j.side_edge(wy, t, finger), j.side_upright(hl, hl, t, finger),
+                          j.plain(0mm, wy), j.side_upright(hl, hl, t, finger)),
+    }
+    let plates = {
+        bottom = plate(panels.bottom, t, slit_width), front = plate(panels.front, t, slit_width),
+        back = plate(panels.back, t, slit_width), left = plate(panels.left, t, slit_width),
+        right = plate(panels.right, t, slit_width), lid_top = plate(panels.lid_top, t, slit_width),
+        lid_front = plate(panels.lid_front, t, slit_width),
+        lid_back = plate(panels.lid_back, t, slit_width),
+        lid_left = plate(panels.lid_left, t, slit_width),
+        lid_right = plate(panels.lid_right, t, slit_width),
+    }
+    let up = (0, 0, 1)
+    let down = (0, 0, -1)
+    let body = union(
+        put(plates.bottom, t, (0mm, 0mm, 0mm), X, Y, Z),
+        put(plates.front, t, (0mm, 0mm, 0mm), X, up, Y),
+        put(plates.back, t, (0mm, wy, 0mm), X, up, neg(Y)),
+        put(plates.left, t, (0mm, 0mm, 0mm), Y, up, X),
+        put(plates.right, t, (lx, 0mm, 0mm), Y, up, neg(X)))
+    let lid = union(
+        put(plates.lid_top, t, (0mm, 0mm, hz), X, Y, neg(Z)),
+        put(plates.lid_front, t, (0mm, 0mm, hz), X, down, Y),
+        put(plates.lid_back, t, (0mm, wy, hz), X, down, neg(Y)),
+        put(plates.lid_left, t, (0mm, 0mm, hz), Y, down, X),
+        put(plates.lid_right, t, (lx, 0mm, hz), Y, down, neg(X)))
+    return {
+        panels = panels, plates = plates, size = s,
+        plexi = plexi(lx, wy, window_margin, plexi_overlap, lx - 2 * t, wy - 2 * t),
+        body = body, lid = lid,
+        // The hinge line: along x, on the outer back face, at the cut.
+        hinge = (lx / 2, wy, hb),
+        assembled = union(body, lid),
+    }
+}
+
+// ---- Walls without a cut: open, closed, living hinge, metal hinges ----------------
+
+fn walls(s: (Length, Length, Length), t: Length, finger: Length, closed: Bool, has_lid: Bool) = {
+    lx = s[0], wy = s[1], hz = s[2],
+    hw = if has_lid then s[2] - t else s[2],
+    z_top = if closed then s[2] - t else (if has_lid then s[2] - t else s[2]),
+    hf = if closed then s[2] else (if has_lid then s[2] - t else s[2]),
+}
+
+fn walled_panels(g, t: Length, finger: Length, closed: Bool) = {
+    bottom = panel(g.lx, g.wy, j.bottom_edge(g.lx, t, finger), j.bottom_edge(g.wy, t, finger),
+                   j.bottom_edge(g.lx, t, finger), j.bottom_edge(g.wy, t, finger)),
+    front = panel(g.lx, g.hf, j.wall_edge(g.lx, t, finger),
+                  j.front_upright(g.hf, g.z_top, t, finger),
+                  if closed then j.wall_edge(g.lx, t, finger) else j.plain(0mm, g.lx),
+                  j.front_upright(g.hf, g.z_top, t, finger)),
+}
+
+fn side(g, t: Length, finger: Length, closed: Bool, back_edge, corner: Point,
+        corner_radius: Length) =
+    panel(g.wy, g.hf, j.side_edge(g.wy, t, finger), back_edge,
+          if closed then j.side_edge(g.wy, t, finger) else j.plain(0mm, g.wy),
+          j.side_upright(g.hf, g.z_top, t, finger), corner = corner,
+          corner_radius = corner_radius)
+
+fn back(g, t: Length, finger: Length, closed: Bool, holes: List[Hole] = []) =
+    panel(g.lx, g.hf, j.wall_edge(g.lx, t, finger), j.front_upright(g.hf, g.z_top, t, finger),
+          if closed then j.wall_edge(g.lx, t, finger) else j.plain(0mm, g.lx),
+          j.front_upright(g.hf, g.z_top, t, finger), holes = holes)
+
+fn walls_assembled(g, t: Length, plates) -> Solid = union(
+    put(plates.bottom, t, (0mm, 0mm, 0mm), X, Y, Z),
+    put(plates.front, t, (0mm, 0mm, 0mm), X, Z, Y),
+    put(plates.left, t, (0mm, 0mm, 0mm), Y, Z, X),
+    put(plates.right, t, (g.lx, 0mm, 0mm), Y, Z, neg(X)))
+
+fn open(size: (Length, Length, Length), t: Length = 3mm, inside: Bool = false,
+        finger: Length = 10mm, slit_width: Length = 0.3mm) {
+    let g = walls(outside(size, t, inside, 1), t, finger, false, false)
+    let w = walled_panels(g, t, finger, false)
+    let sides = j.side_upright(g.hf, g.z_top, t, finger)
+    let panels = {
+        bottom = w.bottom, front = w.front,
+        left = side(g, t, finger, false, sides, (0mm, 0mm), 0mm),
+        right = side(g, t, finger, false, sides, (0mm, 0mm), 0mm),
+        back = back(g, t, finger, false),
+    }
+    let plates = {
+        bottom = plate(panels.bottom, t), front = plate(panels.front, t),
+        left = plate(panels.left, t), right = plate(panels.right, t),
+        back = plate(panels.back, t),
+    }
+    return {
+        panels = panels, plates = plates, size = (g.lx, g.wy, g.hz), plexi = (0mm, 0mm),
+        assembled = union(walls_assembled(g, t, plates),
+                          put(plates.back, t, (0mm, g.wy, 0mm), X, Z, neg(Y))),
+    }
+}
+
+fn closed(size: (Length, Length, Length), t: Length = 3mm, inside: Bool = false,
+          finger: Length = 10mm, handle_hole: Length = 0mm, handle_holes: Scalar = 1,
+          handle_spacing: Length = 32mm, window_margin: Length = 0mm,
+          window_radius: Length = 8mm, plexi_overlap: Length = 10mm) {
+    let g = walls(outside(size, t, inside, 2), t, finger, true, false)
+    let w = walled_panels(g, t, finger, true)
+    let sides = j.side_upright(g.hf, g.z_top, t, finger)
+    let panels = {
+        bottom = w.bottom, front = w.front,
+        left = side(g, t, finger, true, sides, (0mm, 0mm), 0mm),
+        right = side(g, t, finger, true, sides, (0mm, 0mm), 0mm),
+        back = back(g, t, finger, true),
+        top = panel(g.lx, g.wy, j.bottom_edge(g.lx, t, finger), j.bottom_edge(g.wy, t, finger),
+                    j.bottom_edge(g.lx, t, finger), j.bottom_edge(g.wy, t, finger),
+                    holes = grip_holes(g.lx, grip_height(g.wy, t, handle_hole, window_margin),
+                                       handle_hole, handle_holes, handle_spacing),
+                    window = window(g.lx, g.wy, window_margin, window_radius)),
+    }
+    let plates = {
+        bottom = plate(panels.bottom, t), front = plate(panels.front, t),
+        left = plate(panels.left, t), right = plate(panels.right, t),
+        back = plate(panels.back, t), top = plate(panels.top, t),
+    }
+    return {
+        panels = panels, plates = plates, size = (g.lx, g.wy, g.hz),
+        plexi = plexi(g.lx, g.wy, window_margin, plexi_overlap, g.lx - 2 * t, g.wy - 2 * t),
+        assembled = union(walls_assembled(g, t, plates),
+                          put(plates.back, t, (0mm, g.wy, 0mm), X, Z, neg(Y)),
+                          put(plates.top, t, (0mm, 0mm, g.hz), X, Y, neg(Z))),
+    }
+}
+
+fn metal(size: (Length, Length, Length), t: Length = 3mm, inside: Bool = false,
+         finger: Length = 10mm, hinges: Scalar = 2, hinge_hole: Length = 2.2mm,
+         hinge_spacing: Length = 10mm, hinge_offset: Length = 4mm, notch: Bool = false,
+         notch_width: Length = 30mm, handle_hole: Length = 0mm, handle_holes: Scalar = 1,
+         handle_spacing: Length = 32mm, window_margin: Length = 0mm,
+         window_radius: Length = 8mm, plexi_overlap: Length = 10mm) {
+    let g = walls(outside(size, t, inside, 2), t, finger, false, true)
+    let w = walled_panels(g, t, finger, false)
+    let sides = j.side_upright(g.hf, g.z_top, t, finger)
+    let xs0 = hinge_x(g.lx, hinges, t, hinge_spacing)
+    let xs = if len(xs0) == 0 then [g.lx / 2] else xs0
+    let lid_front = if notch then j.notch_edge(g.lx, min(notch_width / 2, g.lx / 4, g.wy / 3))
+                    else j.plain(0mm, g.lx)
+    let panels = {
+        bottom = w.bottom, front = w.front,
+        left = side(g, t, finger, false, sides, (0mm, 0mm), 0mm),
+        right = side(g, t, finger, false, sides, (0mm, 0mm), 0mm),
+        back = back(g, t, finger, false,
+                    holes = hinge_holes(xs, g.hw - hinge_offset, hinge_spacing, hinge_hole)),
+        lid = panel(g.lx, g.wy, lid_front, j.plain(0mm, g.wy), j.plain(0mm, g.lx),
+                    j.plain(0mm, g.wy),
+                    holes = concat(hinge_holes(xs, g.wy - hinge_offset, hinge_spacing, hinge_hole),
+                                   grip_holes(g.lx, grip_height(g.wy, t, handle_hole, window_margin),
+                                              handle_hole, handle_holes, handle_spacing)),
+                    window = window(g.lx, g.wy, window_margin, window_radius)),
+    }
+    let plates = {
+        bottom = plate(panels.bottom, t), front = plate(panels.front, t),
+        left = plate(panels.left, t), right = plate(panels.right, t),
+        back = plate(panels.back, t), lid = plate(panels.lid, t),
+    }
+    return {
+        panels = panels, plates = plates, size = (g.lx, g.wy, g.hz),
+        plexi = plexi(g.lx, g.wy, window_margin, plexi_overlap, g.lx, g.wy),
+        body = union(walls_assembled(g, t, plates),
+                     put(plates.back, t, (0mm, g.wy, 0mm), X, Z, neg(Y))),
+        lid = put(plates.lid, t, (0mm, 0mm, g.hw), X, Y, Z),
+        // The hinge line: along x, at the top of the outer back face.
+        hinge = (g.lx / 2, g.wy, g.hw),
+        assembled = union(walls_assembled(g, t, plates),
+                          put(plates.back, t, (0mm, g.wy, 0mm), X, Z, neg(Y)),
+                          put(plates.lid, t, (0mm, 0mm, g.hw), X, Y, Z)),
+    }
+}
+
+// The back of a living-hinge box drawn bent: its lower part upright, the bend as
+// flat strips, and the lid lying on top.
+fn living_back(plate: Solid, p, t: Length, g, r: Length, zc: Length) -> Solid {
+    let flex = pi * r / 2
+    let yc = g.wy - t / 2 - r
+    let big = 10 * (p.w + p.h)
+    let lower = intersection(plate, translate(box(big, zc, 3 * t), (p.w / 2, zc / 2, 0mm)))
+    let upper = translate(
+        intersection(plate, translate(box(big, big, 3 * t), (p.w / 2, zc + flex + big / 2, 0mm))),
+        (0mm, -(zc + flex), 0mm))
+    return union(concat(
+        [put(lower, t, (0mm, g.wy, 0mm), X, Z, neg(Y)),
+         put(upper, t, (0mm, yc, g.hz), X, neg(Y), neg(Z))],
+        [strip(g.lx, t, yc, zc, r, 90deg * i / 12, 90deg * (i + 1) / 12) for i in range(12)]))
+}
+
+fn strip(lx: Length, t: Length, yc: Length, zc: Length, r: Length, a0: Angle, a1: Angle)
+        -> Solid {
+    let p0 = (yc + r * cos(a0), zc + r * sin(a0))
+    let p1 = (yc + r * cos(a1), zc + r * sin(a1))
+    let length = sqrt((p1[0] - p0[0])^2 + (p1[1] - p0[1])^2)
+    let tangent = ((p1[0] - p0[0]) / length, (p1[1] - p0[1]) / length)
+    let normal = (tangent[1], -tangent[0])
+    return put(translate(box(lx, length, t), (lx / 2, length / 2, t / 2)), t,
+               (0mm, p0[0] - normal[0] * t / 2, p0[1] - normal[1] * t / 2),
+               X, (0, tangent[0], tangent[1]), (0, normal[0], normal[1]))
+}
+
+fn living(size: (Length, Length, Length), t: Length = 3mm, inside: Bool = false,
+          finger: Length = 10mm, bend_radius: Length = 12mm, slit_pitch: Length = 1.6mm,
+          slit_length: Length = 20mm, slit_bridge: Length = 3mm, notch: Bool = false,
+          notch_width: Length = 30mm, handle_hole: Length = 0mm, handle_holes: Scalar = 1,
+          handle_spacing: Length = 32mm, slit_width: Length = 0.3mm) {
+    let g = walls(outside(size, t, inside, 2), t, finger, false, true)
+    let w = walled_panels(g, t, finger, false)
+    let r = bend_radius
+    let zc = max(g.hw + t / 2 - r, t + 1mm)
+    let flex = pi * r / 2
+    let lid_len = g.wy - t / 2 - r
+    let total = zc + flex + max(lid_len, 1mm)
+    let side_back = j.side_upright(g.hw, zc, t, finger)
+    let top = if notch then j.notch_edge(g.lx, min(notch_width / 2, g.lx / 4, lid_len / 2))
+              else j.plain(0mm, g.lx)
+    let corner = (g.wy - t, g.hw)
+    let corner_r = max(0mm, r - t / 2)
+    let panels = {
+        bottom = w.bottom, front = w.front,
+        left = side(g, t, finger, false, side_back, corner, corner_r),
+        right = side(g, t, finger, false, side_back, corner, corner_r),
+        back = panel(g.lx, total, j.wall_edge(g.lx, t, finger),
+                     j.front_upright(total, zc, t, finger), top,
+                     j.front_upright(total, zc, t, finger),
+                     holes = grip_holes(g.lx, total - max(12mm, 3 * handle_hole / 2), handle_hole,
+                                        handle_holes, handle_spacing),
+                     slits = j.flex_slits(g.lx, zc, flex, slit_pitch, slit_length, slit_bridge)),
+    }
+    let plates = {
+        bottom = plate(panels.bottom, t), front = plate(panels.front, t),
+        left = plate(panels.left, t), right = plate(panels.right, t),
+        back = plate(panels.back, t, slit_width),
+    }
+    return {
+        panels = panels, plates = plates, size = (g.lx, g.wy, g.hz), plexi = (0mm, 0mm),
+        assembled = union(walls_assembled(g, t, plates),
+                          living_back(plates.back, panels.back, t, g, r, zc)),
+    }
+}

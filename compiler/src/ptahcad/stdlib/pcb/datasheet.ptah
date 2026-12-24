@@ -1,0 +1,70 @@
+// What a datasheet asks of a part, for the review of a board (ADR-033). A chip lists
+// these records in its `facts`; the review reads them back and checks them against the
+// nets, the placement and the simulation. Nodes are pin names of the chip.
+//
+// A record is {kind, nodes, values}, as the elements of pcb.circuit: the typed
+// constructors below are where the units are checked. Temperatures are counted from 0 degC.
+
+// The voltage between two pins stays between `low` and `high`, all the time. Above a `share`
+// of `high`, it is said; the default share is the one of the review.
+fn volts(pin: Text, ref: Text, low: Voltage, high: Voltage, share: Scalar = 0) =
+    {kind = "volts", nodes = [pin, ref], values = [low / 1V, high / 1V, share]}
+
+// The steady current of a pin stays under `most`.
+fn amps(pin: Text, most: Current) = {kind = "amps", nodes = [pin], values = [most / 1A]}
+
+// The part gives off at most `most`.
+fn watts(most: Power) = {kind = "watts", nodes = [], values = [most / 1W]}
+
+// Its junction is `theta` hotter than the board per watt, and stays under `most`.
+fn heat(theta, most: Temperature) = {kind = "heat", nodes = [], values = [theta / 1K/W, most / 1K]}
+
+// A capacitor of at least `c` sits between two pins, no farther than `within`.
+fn bypass(pin: Text, ref: Text, c: Capacitance, within: Length) =
+    {kind = "bypass", nodes = [pin, ref], values = [c / 1F, within / 1m]}
+
+// All that is joined to the pin sits within `most` of it: a pin that listens to a weak signal,
+// or one that switches fast, wants short tracks.
+fn near(pin: Text, most: Length) = {kind = "near", nodes = [pin], values = [most / 1m]}
+
+// The pin must not float: something else on its net sets its level.
+fn level(pin: Text) = {kind = "level", nodes = [pin], values = []}
+
+// A resistor between `low` and `high` ties the pin to `ref`: the pull-up of an open drain,
+// the 5.1 kohm of a USB-C connector.
+fn pull(pin: Text, ref: Text, low: Resistance, high: Resistance) =
+    {kind = "pull", nodes = [pin, ref], values = [low / 1ohm, high / 1ohm]}
+
+// A function that the pin can take, as the alternate functions of a microcontroller, and the
+// number that a program writes to select it.
+fn can(pin: Text, what: Text, select: Scalar = 0) = {kind = "can", nodes = [pin, what], values = [select]}
+
+// What is printed on the board next to the pin, for the person who puts the wire in it: a sign,
+// or the word that says which end of a module goes there, such as its "USB".
+fn mark(pin: Text, sign: Text) = {kind = "mark", nodes = [pin, sign], values = []}
+
+// A program moves the pins it uses between the nets of `low` and `high`.
+fn swing(low: Text, high: Text) = {kind = "swing", nodes = [low, high], values = []}
+
+// The part is one piece of a device: one of the two sockets under a module, one of the
+// registers of a chain. `device` names it in nets, uses and circuits, ("MODULE", "GP5"), whatever
+// the piece that has the pin; a pin that several pieces have, such as GND, is on all of them.
+// The placer moves the nets of `choices` from one piece to another.
+fn piece(device: Text) = {kind = "piece", nodes = [device], values = []}
+// What it loses warms the air and not the board: a module that stands on its sockets.
+fn raised() = {kind = "raised", nodes = [], values = []}
+
+// The program of the silicon, the one that takes a new program from a cable, listens to this
+// pin too: what holds it low keeps the chip from hearing the cable. Alone, or pulled up to
+// the net of `to` by a resistor, it stays high.
+fn listens(pin: Text, to: Text) = {kind = "listens", nodes = [pin, to], values = []}
+
+// A supply pin: its range, and the capacitor it asks for.
+fn supply(pin: Text, ref: Text, low: Voltage, high: Voltage, c: Capacitance = 100nF,
+          within: Length = 5mm) = [volts(pin, ref, low, high), bypass(pin, ref, c, within)]
+
+// Passives of a given size: what they give off, and the voltage they hold.
+fn resistor(most: Power, hold: Voltage) = [watts(most), volts("p1", "p2", -hold, hold)]
+// A ceramic capacitor bears its voltage for ever; a polar one lasts longer well below it.
+fn capacitor(hold: Voltage, polar: Bool = false) =
+    [if polar then volts("p1", "p2", 0V, hold) else volts("p1", "p2", -hold, hold, share = 0.9)]

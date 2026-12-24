@@ -1,0 +1,15 @@
+// @label Servomoteur série Feetech STS3032
+// @category Actionneurs
+// @source aifitlab.com : 20 g, 4,5 kgf·cm et 1,2 A sous 6 V
+// @note Bus série et retour de position. Pattes et place de l'axe estimées, à vérifier sur la pièce.
+import catalog.servos
+
+let sts3032_data = servos.sts3032()
+let sts3032_envelope = sts3032_data.body
+
+component sts3032 {
+    material = lumped(sts3032_data.mass)
+    geometry = sts3032_envelope
+    interface sts3032_mount = mount(axis = (0, 0, -1))
+    interface sts3032_shaft = output(origin = (sts3032_data.shaft_x, 0mm, sts3032_data.face_z))
+}

@@ -1,0 +1,14 @@
+// @label Anneau de 16 LED WS2812B
+// @category Électronique
+// @source tinytronics.nl : Ø 69 × 54 × 3,3 mm, 5 V
+// @note Certains modèles font 68 × 44 mm : mesurez le vôtre. 0,96 A au maximum, en blanc.
+import catalog.modules
+
+let led16_data = modules.led_ring_16()
+let led16_envelope = led16_data.body
+
+component led_ring_16 {
+    material = lumped(led16_data.mass)
+    geometry = led16_envelope
+    interface led16_mount = mount(axis = (0, 0, -1))
+}

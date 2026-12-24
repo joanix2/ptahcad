@@ -1,0 +1,13 @@
+// @label Accumulateur Li-ion 18650
+// @category Énergie
+// @source Format 18650 : Ø 18 mm × 65 mm (cellule nue ; ~68 mm avec protection) ; reprise de l'ancien ptahcad
+import catalog.batteries
+
+let cell_data = batteries.cell_18650()
+let cell_envelope = translate(rotate(cell_data.body, 90deg, Y), (0mm, 0mm, cell_data.length / 2))     // debout
+
+component cell_18650 {
+    material = lumped(cell_data.mass)
+    geometry = cell_envelope
+    interface cell_base = mount(axis = (0, 0, -1))
+}

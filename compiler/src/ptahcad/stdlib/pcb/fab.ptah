@@ -1,0 +1,100 @@
+// What a board house can make, for the `fab` field of a board (ADR-033). The router draws
+// with `track`, `gap` and `via`; KiCad then refuses anything under the `least_` limits.
+//
+//   track, gap            width of a signal track, copper to copper
+//   via, drill            outer diameter and hole of a via
+//   rim                   copper to the edge of the board
+//   outer, inner          thickness of the copper, outside and inside the board
+//   wall                  thickness of the copper in a hole
+//   thinnest_drill        no hole is smaller; ring: copper around a plated hole
+//   hole_gap, hole_copper hole to hole, hole to copper
+//   smallest, largest     side of a board
+//   mask                  how much the opening of the solder mask passes the pad
+//   one_side, two_sides   smallest board assembled on one side, on both
+//   thinnest, thickest    boards that the ordinary assembly takes
+//   turns                 how far its drawing of a footprint is turned from KiCad's: the
+//                         first pattern found in the name of the footprint counts; a part
+//                         that no line names is one to look at on the page of the order
+//   spacing               what its machines ask between two parts, `"one & other"`: a pattern of
+//                         the name of a footprint, then of the other; the first line that fits
+//                         the two parts counts
+//   finishes              finishes of the pads, cheapest first, and the closest pins each suits
+//   batch, fewest         boards made at least, boards assembled at least
+//   prices                what it asks, in dollars, as read by `ptahcad order`: see jlcpcb_prices
+//   usual_drill, usual_holes   a thinner hole, or more holes than this, cost more
+
+// JLCPCB, FR4, 1 oz outside and 0.5 oz inside, read on jlcpcb.com/capabilities on
+// 22 December 2026. It charges for holes under 0.3 mm and over 150,000 holes per m2
+// (jlcpcb.com/help, "In what cases will there be charged extra"), read the day after.
+// The bath of hot solder leaves pads that are not flat: it advises gold, `ENIG`, for pins
+// closer than 0.5 mm (jlcpcb.com/blog/how-to-resolve-short-circuit-hasl).
+//
+// `fine`: thinner tracks and smaller vias, for a board too full for the ordinary ones.
+fn jlcpcb(layers: Scalar, fine: Bool = false) = {
+    house = "JLCPCB",
+    track = if fine then 0.1mm else 0.15mm,
+    gap = if fine then 0.1mm else (if layers > 2 then 0.13mm else 0.15mm),
+    via = if fine then 0.45mm else 0.5mm, drill = if fine then 0.2mm else 0.3mm,
+    rim = if fine then 0.2mm else 0.3mm,
+    outer = 35um, inner = 15.2um, wall = 18um,
+    least_track = if layers > 2 then 0.09mm else 0.1mm,
+    least_gap = if layers > 2 then 0.09mm else 0.1mm,
+    least_via = 0.45mm, thinnest_drill = 0.2mm, ring = 0.1mm,
+    least_rim = 0.2mm, hole_gap = 0.2mm, hole_copper = 0.2mm,
+    smallest = 3mm, largest = 593mm,
+    mask = 0.05mm,
+    one_side = 10mm, two_sides = 70mm, thinnest = 0.8mm, thickest = 1.6mm,
+    turns = jlcpcb_turns(),
+    spacing = jlcpcb_spacing(),
+    finishes = [("LeadFree HASL", 0.5mm), ("ENIG", 0.3mm)],
+    batch = 5, fewest = 2,
+    prices = jlcpcb_prices(layers),
+    usual_drill = 0.3mm, usual_holes = 150000 / (1m * 1m),
+}
+
+// What JLCPCB asks for a green board of 100 x 100 mm at most, its parts on one side, laid by
+// its "Economic" service: jlcpcb.com/help/article/pcb-assembly-price for the parts, and
+// pcbtools.eu/pcb-price-comparison for the boards, both read on 23 December 2026. The page
+// of the order shows the price before anything is paid: that one counts.
+fn jlcpcb_prices(layers: Scalar) = [
+    ("boards", if layers > 2 then 8 else 4), ("LeadFree HASL", 2), ("ENIG", 18),
+    ("setup", 8.18), ("stencil", 1.53), ("confirm", 0.45), ("joint", 0.0016), ("loading", 3.07),
+    ("hand", 3.58), ("hand joint", 0.0164)]
+
+// Between two parts, by kind of package: jlcpcb.com/help/article/minimum-spacing-for-smd-components,
+// read on 23 December 2026. It names neither the connectors nor the inductors: at least its
+// smallest number, for these. Rows of pins are put by hand, side by side.
+fn jlcpcb_spacing() {
+    let small = "_0(201|402)_"
+    let chip = "_0(603|805)_"
+    let large = "_(1206|1210|1812|2010|2512)_"
+    let any = "_(0201|0402|0603|0805|1206|1210|1812|2010|2512)_"
+    let sot = "SOT|SOD|SC-7"
+    let sop = "SO(IC|P|-)"
+    let qfn = "[DQ]FN|SON-|LGA"
+    let qfp = "QFP"
+    let bga = "BGA"
+    let rooms = [
+        (small, small, 0.15mm), (small, chip, 0.18mm), (chip, chip, 0.18mm), (large, large, 0.35mm), (any, large, 0.25mm),
+        (any, sot, 0.2mm), (any, sop, 0.4mm), (any, qfp, 0.5mm), (any, qfn, 1mm), (any, bga, 1mm),
+        (sot, sot, 0.4mm), (sot, sop, 0.4mm), (sot, qfp, 1mm), (sot, qfn, 1mm), (sot, bga, 1mm),
+        (sop, sop, 0.5mm), (sop, qfp, 1.25mm), (sop, qfn, 1mm), (sop, bga, 1mm),
+        (qfn, qfn, 1mm), (qfn, qfp, 1mm), (qfn, bga, 1.5mm), (qfp, qfp, 1.25mm), (qfp, bga, 1.5mm), (bga, bga, 2mm),
+        ("^(?!Pin)", ".", 0.15mm)]
+    return [(r[0] + " & " + r[1], r[2]) for r in rooms]
+}
+
+// Turn to add to KiCad's angle for the placement file of JLCPCB, whose parts are drawn as
+// in EasyEDA: list kept by KiBot (kibot.readthedocs.io, "Notes about the position file"),
+// read on 22 December 2026. The page of the order shows each part on the board: look at it.
+// The last line names those that are the same both ways round.
+fn jlcpcb_turns() = [
+    ("^(.*?_|V)?QFN-", 270deg), ("^(W|U|V)?[DS]FN-", 270deg), ("^VSON-", 270deg), ("^WSON-", 270deg),
+    ("^LQFP-", 270deg), ("^TQFP-", 270deg), ("^HTSSOP-", 270deg), ("^TSSOP-", 270deg), ("^SSOP-", 270deg),
+    ("^SOIC-", 270deg), ("^SO-", 270deg), ("^TI_SO-", 270deg), ("^MSOP-", 270deg),
+    ("^VSSOP-8_2.3x2mm", 180deg), ("^VSSOP-", 270deg), ("^TDSON-8-1", 270deg),
+    ("^SOT-", 180deg), ("^TSOT-", 180deg), ("^SC-74-6", 180deg), ("^D_SOT-23", 180deg),
+    ("^CP_EIA-", 180deg), ("^CP_Elec_", 180deg), ("^C_Elec_", 180deg),
+    ("^USB_C_Receptacle_HRO_TYPE-C-31-M-12", 180deg), ("^PinHeader_2x05_P1.27mm_Vertical", 270deg),
+    ("^JST_GH_SM", 180deg), ("^JST_PH_S", 180deg), ("^Bosch_LGA-", 90deg), ("^ESP32-W", 270deg), ("^LED_WS2812B_PLCC4", 180deg),
+    ("^LED_WS2812B-2020", 90deg), ("^(R|C|L|Fuse|FB|SW_Push)_", 0deg)]

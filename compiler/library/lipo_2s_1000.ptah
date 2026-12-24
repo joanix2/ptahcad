@@ -1,0 +1,13 @@
+// @label Batterie LiPo 2S 1000 mAh
+// @category Énergie
+// @source Page HobbyKing : Zippy-K 20C, 7,4 V, 57 g, 68 × 35 × 14 mm
+import catalog.batteries
+
+let lipo2s1_data = batteries.lipo_2s_1000()
+let lipo2s1_envelope = translate(lipo2s1_data.body, (0mm, 0mm, lipo2s1_data.height / 2))
+
+component lipo_2s_1000 {
+    material = lumped(lipo2s1_data.mass)
+    geometry = lipo2s1_envelope
+    interface lipo2s1_base = mount(axis = (0, 0, -1))
+}

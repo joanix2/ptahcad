@@ -1,0 +1,852 @@
+{
+ "C1525": {
+  "number": "C1525",
+  "model": "CL05B104KO5NNNC",
+  "package": "0402",
+  "stock": 26925656,
+  "price": 0.0043,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "100 nF 16 V X7R capacitor"
+ },
+ "C1532": {
+  "number": "C1532",
+  "model": "0402B223K500NT",
+  "package": "0402",
+  "stock": 729761,
+  "price": 0.0092,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "22nF 50V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+ },
+ "C1546": {
+  "number": "C1546",
+  "model": "0402CG101J500NT",
+  "package": "0402",
+  "stock": 3351518,
+  "price": 0.0031,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "100pF 50V C0G ±5% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+ },
+ "C1548": {
+  "number": "C1548",
+  "model": "0402CG150J500NT",
+  "package": "0402",
+  "stock": 951314,
+  "price": 0.004,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "15pF 50V C0G ±5% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+ },
+ "C2040": {
+  "number": "C2040",
+  "model": "RP2040",
+  "package": "LQFN-56(7x7)",
+  "stock": 63998,
+  "price": 1.0,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "12bit 133MHz 30 LQFN-56(7x7) Microcontrollers (MCU/MPU/SOC) ROHS"
+ },
+ "C2286": {
+  "number": "C2286",
+  "model": "KT-0603R",
+  "package": "0603",
+  "stock": 9370249,
+  "price": 0.0077,
+  "basic": true,
+  "read": "2026-12-21",
+  "description": "Red 615nm~630nm 1.8V~2.4V 20mA 0603 Light Emitting Diodes (LED) ROHS"
+ },
+ "C2297": {
+  "number": "C2297",
+  "model": "KT-0805G",
+  "package": "0805",
+  "stock": 3216736,
+  "price": 0.0164,
+  "basic": true,
+  "read": "2026-12-21",
+  "description": "Emerald Green 513nm~528nm 2.6V~3.1V 0805 Light Emitting Diodes (LED) ROHS"
+ },
+ "C5446": {
+  "number": "C5446",
+  "model": "XC6206P332MR-G",
+  "package": "SOT-23-3L",
+  "stock": 960488,
+  "price": 0.1438,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "1uA 200mA 3.3V 6V Fixed Over Current Protection Positive SOT-23-3L Linear Regulators (LDO) ROHS"
+ },
+ "C5947": {
+  "number": "C5947",
+  "model": "74HC595D,118",
+  "package": "SOIC-16",
+  "stock": 467010,
+  "price": 0.1138,
+  "basic": true,
+  "read": "2026-12-21",
+  "description": "-40℃~+125℃ 1 100MHz 19ns@4.5V,50pF 2V~6V 74HC 8 Serial-to-Serial or Parallel Tri-State SOIC-16 Shift Registers ROHS"
+ },
+ "C7519": {
+  "number": "C7519",
+  "model": "USBLC6-2SC6",
+  "package": "SOT-23-6L",
+  "stock": 44103,
+  "price": 0.1781,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "protection of a USB port"
+ },
+ "C8465": {
+  "number": "C8465",
+  "model": "WJ500V-5.08-2P",
+  "package": "插件,P=5.08mm",
+  "stock": 271697,
+  "price": 0.13,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "screw terminal, 2 wires, 5.08 mm, 18 A"
+ },
+ "C8598": {
+  "number": "C8598",
+  "model": "B5819W",
+  "package": "SOD-123",
+  "stock": 1511178,
+  "price": 0.0284,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "Schottky diode 40 V 1 A"
+ },
+ "C9002": {
+  "number": "C9002",
+  "model": "X322512MSB4SI",
+  "package": "SMD3225-4P",
+  "stock": 377705,
+  "price": 0.0956,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "12MHz 20pF 80Ω Crystal Oscillator ±10ppm ±20ppm SMD3225-4P Crystals ROHS"
+ },
+ "C9386": {
+  "number": "C9386",
+  "model": "74HC4051D,653",
+  "package": "SO-16",
+  "stock": 54342,
+  "price": 0.2184,
+  "basic": false,
+  "read": "2026-12-21",
+  "description": "-40℃~+125℃ 1 180MHz 29ns 2V~10V 31ns 5ns 80Ω 8:1 Level shifting SO-16 Analog Switches, Multiplexers ROHS"
+ },
+ "C10430": {
+  "number": "C10430",
+  "model": "SN74LVC2G241DCUR",
+  "package": "VSSOP-8",
+  "stock": 7283,
+  "price": 0.5967,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "two buffers with opposite enables"
+ },
+ "C11702": {
+  "number": "C11702",
+  "model": "0402WGF1001TCE",
+  "package": "0402",
+  "stock": 20449333,
+  "price": 0.0036,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "1 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C15008": {
+  "number": "C15008",
+  "model": "CL31A107MQHNNNE",
+  "package": "1206",
+  "stock": 1023756,
+  "price": 0.1313,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "100uF 6.3V X5R ±20% 1206 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+ },
+ "C15127": {
+  "number": "C15127",
+  "model": "AO3401A",
+  "package": "SOT-23",
+  "stock": 1642802,
+  "price": 0.1025,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "1 P-Channel 30V 47mΩ@10V 60mΩ@4.5V 4A SOT-23 MOSFETs ROHS"
+ },
+ "C15850": {
+  "number": "C15850",
+  "model": "CL21A106KAYNNNE",
+  "package": "0805",
+  "stock": 1564640,
+  "price": 0.0112,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "10 uF 25 V X5R capacitor"
+ },
+ "C25076": {
+  "number": "C25076",
+  "model": "0402WGF1000TCE",
+  "package": "0402",
+  "stock": 8121977,
+  "price": 0.0012,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "100 ohm 1% 62.5 mW thick film resistor"
+ },
+ "C25092": {
+  "number": "C25092",
+  "model": "0402WGF220JTCE",
+  "package": "0402",
+  "stock": 6682921,
+  "price": 0.0021,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "22Ω 50V 62.5mW Thick Film Resistor ±1% 0402 Chip Resistor - Surface Mount ROHS"
+ },
+ "C25104": {
+  "number": "C25104",
+  "model": "0402WGF3300TCE",
+  "package": "0402",
+  "stock": 2115786,
+  "price": 0.0005,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "330 ohm 1% 62.5 mW thick film resistor"
+ },
+ "C25105": {
+  "number": "C25105",
+  "model": "0402WGF330JTCE",
+  "package": "0402",
+  "stock": 4014310,
+  "price": 0.0012,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "33 ohm 1% 62.5 mW thick film resistor"
+ },
+ "C25741": {
+  "number": "C25741",
+  "model": "0402WGF1003TCE",
+  "package": "0402",
+  "stock": 11405899,
+  "price": 0.0015,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "100 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25744": {
+  "number": "C25744",
+  "model": "0402WGF1002TCE",
+  "package": "0402",
+  "stock": 38297918,
+  "price": 0.0033,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "10 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25752": {
+  "number": "C25752",
+  "model": "0402WGF1202TCE",
+  "package": "0402",
+  "stock": 891134,
+  "price": 0.0018,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "12 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25756": {
+  "number": "C25756",
+  "model": "0402WGF1502TCE",
+  "package": "0402",
+  "stock": 1216059,
+  "price": 0.001,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "15 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25765": {
+  "number": "C25765",
+  "model": "0402WGF2002TCE",
+  "package": "0402",
+  "stock": 2835314,
+  "price": 0.0013,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "20kΩ 50V 62.5mW Thick Film Resistor ±1% 0402 Chip Resistor - Surface Mount ROHS"
+ },
+ "C25768": {
+  "number": "C25768",
+  "model": "0402WGF2202TCE",
+  "package": "0402",
+  "stock": 1751537,
+  "price": 0.0012,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "22 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25776": {
+  "number": "C25776",
+  "model": "0402WGF3002TCE",
+  "package": "0402",
+  "stock": 4851188,
+  "price": 0.0005,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "30 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25779": {
+  "number": "C25779",
+  "model": "0402WGF3302TCE",
+  "package": "0402",
+  "stock": 1574026,
+  "price": 0.0059,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "33 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25790": {
+  "number": "C25790",
+  "model": "0402WGF4703TCE",
+  "package": "0402",
+  "stock": 758578,
+  "price": 0.0031,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "470 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25792": {
+  "number": "C25792",
+  "model": "0402WGF4702TCE",
+  "package": "0402",
+  "stock": 3857969,
+  "price": 0.0026,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "47 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25794": {
+  "number": "C25794",
+  "model": "0402WGF5102TCE",
+  "package": "0402",
+  "stock": 1150588,
+  "price": 0.0005,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "51 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25900": {
+  "number": "C25900",
+  "model": "0402WGF4701TCE",
+  "package": "0402",
+  "stock": 14170399,
+  "price": 0.0023,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "4.7 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25905": {
+  "number": "C25905",
+  "model": "0402WGF5101TCE",
+  "package": "0402",
+  "stock": 8840924,
+  "price": 0.0024,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "5.1 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C25914": {
+  "number": "C25914",
+  "model": "0402WGF6191TCE",
+  "package": "0402",
+  "stock": 71310,
+  "price": 0.0015,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "6.19 kohm 1% 62.5 mW thick film resistor"
+ },
+ "C26083": {
+  "number": "C26083",
+  "model": "0402WGF1004TCE",
+  "package": "0402",
+  "stock": 3800905,
+  "price": 0.0024,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "1 Mohm 1% 62.5 mW thick film resistor"
+ },
+ "C45783": {
+  "number": "C45783",
+  "model": "CL21A226MAQNNNE",
+  "package": "0805",
+  "stock": 4009307,
+  "price": 0.2384,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "22 uF 25 V X5R capacitor"
+ },
+ "C50818": {
+  "number": "C50818",
+  "model": "RVT1A471M0810",
+  "package": "SMD,D8xL10.5mm",
+  "stock": 3270,
+  "price": 0.09,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "470 uF 10 V electrolytic capacitor"
+ },
+ "C52923": {
+  "number": "C52923",
+  "model": "CL05A105KA5NQNC",
+  "package": "0402",
+  "stock": 10467016,
+  "price": 0.0143,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "1 uF 25 V X5R capacitor"
+ },
+ "C62684": {
+  "number": "C62684",
+  "model": "SWPA4030S6R8MT",
+  "package": "SMD,4x4mm",
+  "stock": 14418,
+  "price": 0.0553,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "6.8 uH power inductor, 1.6 A, saturation 2.75 A"
+ },
+ "C80488": {
+  "number": "C80488",
+  "model": "STM32F072C8T6",
+  "package": "LQFP-48(7x7)",
+  "stock": 3178,
+  "price": 2.5128,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "microcontroller Cortex-M0 48 MHz 64 kB"
+ },
+ "C81598": {
+  "number": "C81598",
+  "model": "1N4148W",
+  "package": "SOD-123",
+  "stock": 2942463,
+  "price": 0.0124,
+  "basic": true,
+  "read": "2026-12-20",
+  "description": "150mA 1A 1V@50mA 1uA@75V 400mW 4ns 75V Independent SOD-123 Switching Diodes ROHS"
+ },
+ "C83846": {
+  "number": "C83846",
+  "model": "SMBJ15A",
+  "package": "SMB(DO-214AA)",
+  "stock": 26417,
+  "price": 0.1466,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "voltage suppressor 15 V"
+ },
+ "C96899": {
+  "number": "C96899",
+  "model": "SWPA4030S3R9MT",
+  "package": "SMD,4x4mm",
+  "stock": 14264,
+  "price": 0.0682,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "3.9 uH power inductor"
+ },
+ "C111875": {
+  "number": "C111875",
+  "model": "SY8205FCC",
+  "package": "SOIC-8-EP",
+  "stock": 13997,
+  "price": 0.4524,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "-40℃~+85℃@(TA) 1 200uA 4.5V~30V 500kHz 5A Adjustable Buck Buck Built-in Yes SOIC-8-EP DC-DC Converters ROHS"
+ },
+ "C122882": {
+  "number": "C122882",
+  "model": "INA180A3IDBVR",
+  "package": "SOT-23-5",
+  "stock": 51132,
+  "price": 0.2484,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "-200mV~26V -40℃~+125℃ 1 100V/V 100dB 100nA 150kHz 197uA 1uV/℃ 2.7V~5.5V 25uV 2V/us High-side detection、Low-side detection SOT-23-5 Current Sense Amplifiers ROHS"
+ },
+ "C130719": {
+  "number": "C130719",
+  "model": "",
+  "package": "0402",
+  "stock": 248570,
+  "price": 0.0407,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "red LED"
+ },
+ "C130723": {
+  "number": "C130723",
+  "model": "",
+  "package": "0402",
+  "stock": 146626,
+  "price": 0.0451,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "green LED"
+ },
+ "C131337": {
+  "number": "C131337",
+  "model": "B2B-PH-K-S(LF)(SN)",
+  "package": "P=2mm",
+  "stock": 414811,
+  "price": 0.0356,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "JST PH header, 2 pins, 2 A"
+ },
+ "C136354": {
+  "number": "C136354",
+  "model": "JFC1206-2100FS",
+  "package": "1206",
+  "stock": 15350,
+  "price": 0.0759,
+  "basic": false,
+  "read": "2026-12-21",
+  "description": "-55℃~+125℃ 1.6mm 10A 150A 20 3.2mm 32V 32V Surface Mount Fuse 1206 Disposable fuses ROHS"
+ },
+ "C154919": {
+  "number": "C154919",
+  "model": "DMP2022LSS-13",
+  "package": "SO-8",
+  "stock": 7117,
+  "price": 0.63,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "P-channel MOSFET 20 V 9.3 A"
+ },
+ "C160315": {
+  "number": "C160315",
+  "model": "B2P-VH(LF)(SN)",
+  "package": "P=3.96mm",
+  "stock": 220745,
+  "price": 0.0627,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "JST VH header, 2 pins"
+ },
+ "C160404": {
+  "number": "C160404",
+  "model": "SM04B-SRSS-TB(LF)(SN)",
+  "package": "SMD,P=1mm",
+  "stock": 56804,
+  "price": 0.2151,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "1 mm pitch, 4 positions, surface mount, right angle, 50 V, 1 A, -25 to +85 degC"
+ },
+ "C165948": {
+  "number": "C165948",
+  "model": "TYPE-C-31-M-12",
+  "package": "SMD",
+  "stock": 193487,
+  "price": 0.1872,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "USB-C receptacle, 16 contacts, 5 A"
+ },
+ "C307331": {
+  "number": "C307331",
+  "model": "CL05B104KB54PNC",
+  "package": "0402",
+  "stock": 21585675,
+  "price": 0.0099,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "100nF 50V X7R ±10% 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS"
+ },
+ "C310844": {
+  "number": "C310844",
+  "model": "VT1E471M1010",
+  "package": "SMD,D10xL10.2mm",
+  "stock": 920,
+  "price": 0.1102,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "470 uF 25 V electrolytic capacitor"
+ },
+ "C318884": {
+  "number": "C318884",
+  "model": "TS-1187A-B-A-B",
+  "package": "SMD-4P,5.1x5.1mm",
+  "stock": 629193,
+  "price": 0.0197,
+  "basic": true,
+  "read": "2026-12-22",
+  "description": "push button"
+ },
+ "C337699": {
+  "number": "C337699",
+  "model": "CL05B223KB5NNNC",
+  "package": "0402",
+  "stock": 548662,
+  "price": 0.0045,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "22 nF 50 V X7R capacitor"
+ },
+ "C408446": {
+  "number": "C408446",
+  "model": "MWSA0603S-3R3MT",
+  "package": "SMD,7x6.6mm",
+  "stock": 20397,
+  "price": 0.1118,
+  "basic": false,
+  "read": "2026-11-13",
+  "description": "22mΩ 3.3uH 8.5A 9.5A ±20% SMD,7x6.6mm Power Inductors ROHS"
+ },
+ "C431540": {
+  "number": "C431540",
+  "model": "MSK12C02",
+  "package": "SMD,8x2.8mm",
+  "stock": 225911,
+  "price": 0.0618,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "SPDT slide switch, right angle, -20 to +70 degC, 10,000 cycles, 12 V, 50 mA"
+ },
+ "C521608": {
+  "number": "C521608",
+  "model": "STM32G474RET6",
+  "package": "LQFP-64(10x10)",
+  "stock": 2478,
+  "price": 13.6488,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "ARM Cortex-M4F 170 MHz, 512 KB flash, 128 KB RAM"
+ },
+ "C529355": {
+  "number": "C529355",
+  "model": "STM32G431CBT6",
+  "package": "LQFP-48(7x7)",
+  "stock": 407,
+  "price": 5.14,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "microcontroller Cortex-M4F 170 MHz 128 kB"
+ },
+ "C780769": {
+  "number": "C780769",
+  "model": "AP63203WU-7",
+  "package": "TSOT-23-6",
+  "stock": 0,
+  "price": 1.2671,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "step-down converter 3.3 V, 2 A"
+ },
+ "C967633": {
+  "number": "C967633",
+  "model": "LSM6DS3TR-C",
+  "package": "LGA-14(2.5x3)",
+  "stock": 10368,
+  "price": 1.5211,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "accelerometer and gyroscope"
+ },
+ "C1849461": {
+  "number": "C1849461",
+  "model": "TPS16630PWPR",
+  "package": "HTSSOP-20",
+  "stock": 1854,
+  "price": 2.69,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "electronic fuse 4.5 to 60 V, 6 A"
+ },
+ "C2071868": {
+  "number": "C2071868",
+  "model": "AP63200WU-7",
+  "package": "TSOT-23-6",
+  "stock": 8487,
+  "price": 1.3703,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "step-down converter, adjustable, 2 A, 500 kHz"
+ },
+ "C2155674": {
+  "number": "C2155674",
+  "model": "TPS259531DSGR",
+  "package": "WSON-8-EP(2x2)",
+  "stock": 2494,
+  "price": 0.8786,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "electronic fuse 5.7 V clamp, 34 mohm, 4 A"
+ },
+ "C2155806": {
+  "number": "C2155806",
+  "model": "TPS25940AQRVCRQ1",
+  "package": "WQFN-20-EP(3x4)",
+  "stock": 2385,
+  "price": 1.28,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "electronic fuse 18 V 5 A"
+ },
+ "C2845815": {
+  "number": "C2845815",
+  "model": "HC-5264-3A",
+  "package": "P=2.5mm",
+  "stock": 51130,
+  "price": 0.0376,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "Mini-SPOX header, 3 pins, 3 A"
+ },
+ "C2876547": {
+  "number": "C2876547",
+  "model": "CSD17576Q5BT",
+  "package": "VSON-8(5x6)",
+  "stock": 48,
+  "price": 0.6475,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "N-channel MOSFET 30 V 2 mohm"
+ },
+ "C2876946": {
+  "number": "C2876946",
+  "model": "BQ7791500PWR",
+  "package": "TSSOP-24",
+  "stock": 321,
+  "price": 1.6162,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "protector for 3 to 5 lithium cells"
+ },
+ "C2903465": {
+  "number": "C2903465",
+  "model": "",
+  "package": "2512",
+  "stock": 2701,
+  "price": 0.0697,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "5 mohm 2 W current shunt"
+ },
+ "C2904431": {
+  "number": "C2904431",
+  "model": "GD25Q16ETIGR",
+  "package": "SOP-8",
+  "stock": 49809,
+  "price": 0.5459,
+  "basic": false,
+  "read": "2026-12-21",
+  "description": "16Mbit 2.7V~3.6V 133MHz SPI SOP-8 NOR FLASH ROHS"
+ },
+ "C2905423": {
+  "number": "C2905423",
+  "model": "KH-2.54FH-1X20P-H8.5",
+  "package": "Plugin,P=2.54mm",
+  "stock": 9149,
+  "price": 0.2492,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "-40℃~+105℃ 1 1x20P 2.54mm 20P 3A 8.5mm Square Hole Through Hole Top 插件,P=2.54mm Female Headers ROHS"
+ },
+ "C2937625": {
+  "number": "C2937625",
+  "model": "PZ254V-11-03P",
+  "package": "插件,P=2.54mm",
+  "stock": 976813,
+  "price": 0.02,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "pin header, 1 x 3, 2.54 mm"
+ },
+ "C3975188": {
+  "number": "C3975188",
+  "model": "PZ127-2-05-S",
+  "package": "SMD,P=1.27mm",
+  "stock": 12270,
+  "price": 0.0855,
+  "basic": false,
+  "read": "2026-12-18",
+  "description": "pin header, 2 x 5 pins of 1.27 mm"
+ },
+ "C5249699": {
+  "number": "C5249699",
+  "model": "3568",
+  "package": "Through Hole",
+  "stock": 9755,
+  "price": 1.0384,
+  "basic": false,
+  "read": "2026-12-21",
+  "description": "holder for a mini blade fuse"
+ },
+ "C5375395": {
+  "number": "C5375395",
+  "model": "HoYLR1206-1W-5mR-1%",
+  "package": "1206",
+  "stock": 89237,
+  "price": 0.0326,
+  "basic": false,
+  "read": "2026-12-22",
+  "description": "1W 5mΩ Current Sense Resistor Surface Mount ±1% 1206 Current Sense Resistors / Shunt Resistors ROHS"
+ },
+ "C7420321": {
+  "number": "C7420321",
+  "model": "2N7002",
+  "package": "SOT-23",
+  "stock": 771422,
+  "price": 0.0179,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "-55℃~+150℃ 1 N-channel 1.6V 1.6nC@10V 115mA 225mW 25pF 50pF 5pF 60V 900mΩ@10V N-Channel SOT-23 MOSFETs ROHS"
+ },
+ "C7420349": {
+  "number": "C7420349",
+  "model": "HL3401A",
+  "package": "SOT-23",
+  "stock": 106201,
+  "price": 0.0484,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "-55℃~+150℃ 1 P-Channel 115pF 22nC@10V 30V 350mW 4.2A 50mΩ@10V 77pF 900mV 954pF P-Channel SOT-23 MOSFETs ROHS"
+ },
+ "C19077406": {
+  "number": "C19077406",
+  "model": "BZT52C8V2",
+  "package": "SOD-123",
+  "stock": 320148,
+  "price": 0.02,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "Zener diode 8.2 V 500 mW"
+ },
+ "C19077575": {
+  "number": "C19077575",
+  "model": "SMBJ20A",
+  "package": "DO-214AA(SMB)",
+  "stock": 65430,
+  "price": 0.0496,
+  "basic": true,
+  "read": "2026-12-23",
+  "description": "18.52A 1 20V 24.5V 32.4V 5uA 600W Unidirectional DO-214AA(SMB) ESD and Surge Protection (TVS/ESD) ROHS"
+ },
+ "C23380830": {
+  "number": "C23380830",
+  "model": "AP2112K-3.3",
+  "package": "SOT-23-5",
+  "stock": 77320,
+  "price": 0.11,
+  "basic": false,
+  "read": "2026-12-23",
+  "description": "linear regulator 3.3 V 600 mA"
+ }
+}

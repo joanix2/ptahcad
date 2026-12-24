@@ -1,0 +1,120 @@
+// Electrical models of parts, for the circuit simulation (ADR-025), written in
+// the DSL itself. A model is a list of elements; each element joins nodes:
+//
+//   * in a chip's `model`, a node is one of its pin names ("VDD", "p1"), or a
+//     node of its own that starts with "~" ("~core");
+//   * in a board's `circuit`, a node is a net name ("VBAT", "GND").
+//
+// An element is a record {kind, nodes, values}: the values are in SI units,
+// stripped of their unit by the typed constructors below, which is where the
+// units are checked. The board block only reads these records back; the
+// simulation itself is native (ptahcad.circuit), like the KiCad writer.
+
+// ---- Linear elements ---------------------------------------------------------
+
+fn resistor(a: Text, b: Text, r: Resistance) =
+    {kind = "R", nodes = [a, b], values = [r / 1ohm]}
+
+fn capacitor(a: Text, b: Text, c: Capacitance) =
+    {kind = "C", nodes = [a, b], values = [c / 1F]}
+
+fn inductor(a: Text, b: Text, l: Inductance) =
+    {kind = "L", nodes = [a, b], values = [l / 1H]}
+
+// ---- Sources -----------------------------------------------------------------
+
+// A constant voltage source: v from n to p.
+fn voltage(p: Text, n: Text, v: Voltage) =
+    {kind = "V", nodes = [p, n], values = [v / 1V, 0, 0, 0, 0]}
+
+// A square wave between `low` and `high`, at `frequency`, high for `duty` of the
+// period, starting low.
+fn pulse(p: Text, n: Text, low: Voltage, high: Voltage, frequency: Frequency,
+         duty: Scalar = 0.5) =
+    {kind = "V", nodes = [p, n], values = [low / 1V, high / 1V, 1 / (frequency * 1s), duty, 1]}
+
+// A step from `low` to `high` at time `at`.
+fn step(p: Text, n: Text, low: Voltage, high: Voltage, at: Time) =
+    {kind = "V", nodes = [p, n], values = [low / 1V, high / 1V, at / 1s, 0, 2]}
+
+// A constant current `i` drawn from `from` and given back to `to`, whatever the voltage. What
+// is fed by the board is a `load`, which draws nothing before it has a supply.
+fn current(from: Text, to: Text, i: Current) =
+    {kind = "I", nodes = [from, to], values = [i / 1A]}
+
+// A current drawn from `from` and given back to `to`, `g` times the voltage between `high`
+// and `low`: with a small resistor there, a measure of the current through it.
+fn controlled(from: Text, to: Text, high: Text, low: Text, g) =
+    {kind = "G", nodes = [from, to, high, low], values = [g * 1ohm]}
+
+// ---- Semiconductors and behavioural blocks ---------------------------------------
+
+// A diode, anode a, cathode k: `vf` across it at the current `at` (a LED: 2V at
+// 1mA for red, 2.8V for blue or white). Shockley law, emission coefficient n.
+fn diode(a: Text, k: Text, vf: Voltage = 0.7V, at: Current = 1mA, n: Scalar = 2) =
+    {kind = "D", nodes = [a, k], values = [vf / 1V, at / 1A, n]}
+
+// A linear regulator (LDO): vout held at `v` above gnd, or at vin - dropout when
+// vin is too low; the output current comes from vin, plus `iq` to gnd. `out`: its output
+// resistance, for what the voltage loses under a load.
+fn regulator(vin: Text, vout: Text, gnd: Text, v: Voltage, dropout: Voltage = 0.25V,
+             iq: Current = 55uA, out: Resistance = 50mohm) =
+    {kind = "LDO", nodes = [vin, vout, gnd], values = [v / 1V, dropout / 1V, iq / 1A, 0, out / 1ohm]}
+
+// A step-down converter: vout held as by a regulator, but the input only gives the
+// power of the output, over `efficiency`, and what the switches lose: their mean resistance
+// `on`, times the square of the current.
+fn converter(vin: Text, vout: Text, gnd: Text, v: Voltage, efficiency: Scalar = 0.9,
+             dropout: Voltage = 0.5V, iq: Current = 25uA, out: Resistance = 50mohm, on: Resistance = 0ohm) =
+    {kind = "LDO", nodes = [vin, vout, gnd], values = [v / 1V, dropout / 1V, iq / 1A, efficiency, out / 1ohm, on / 1ohm]}
+
+// A Li-ion charger: a current `i` from vin into bat while vin is above bat, that
+// tapers to zero as bat reaches `v` (constant current, then constant voltage).
+fn charger(vin: Text, bat: Text, gnd: Text, i: Current, v: Voltage = 4.2V,
+           iq: Current = 510uA) =
+    {kind = "CHG", nodes = [vin, bat, gnd], values = [i / 1A, v / 1V, iq / 1A]}
+
+// A switch between a and b, closed (resistance `on`) when ctrl is above
+// `threshold` (measured from ref), or below it when `inverted`.
+fn switch(a: Text, b: Text, ctrl: Text, ref: Text, threshold: Voltage, on: Resistance,
+          inverted: Bool = false) =
+    {kind = "SW", nodes = [a, b, ctrl, ref],
+     values = [threshold / 1V, on / 1ohm, if inverted then 1 else 0]}
+
+// An electronic fuse: a switch, closed when ctrl is above `threshold`, that lets no
+// more than the current `i` through.
+fn limiter(a: Text, b: Text, ctrl: Text, ref: Text, i: Current, on: Resistance,
+           threshold: Voltage = 1.2V) =
+    {kind = "LIM", nodes = [a, b, ctrl, ref], values = [threshold / 1V, on / 1ohm, i / 1A]}
+
+// ---- Composite models: functions of the elements above ----------------------------
+
+// What a chip or an appliance draws between its supply and ground pins: the current `i`
+// as soon as it has a supply, `from` volts, and nothing before.
+fn load(vdd: Text, gnd: Text, i: Current, from: Voltage = 1V) =
+    [limiter(vdd, gnd, vdd, gnd, i, on = 0.1V / i, threshold = from)]
+
+// An H bridge: out1 is driven to vm when in1 is high and to gnd when it is low;
+// out2 the same with in2 (a DRV8837 in PWM mode). Four switches.
+fn bridge(vm: Text, gnd: Text, in1: Text, in2: Text, out1: Text, out2: Text,
+          threshold: Voltage = 1.6V, on: Resistance = 0.28ohm) = [
+    switch(vm, out1, in1, gnd, threshold, on),
+    switch(out1, gnd, in1, gnd, threshold, on, inverted = true),
+    switch(vm, out2, in2, gnd, threshold, on),
+    switch(out2, gnd, in2, gnd, threshold, on, inverted = true),
+]
+
+// A battery: an ideal cell behind its internal resistance. `capacity` gives the
+// run time in the report. Several on one board: give each its `inside` node.
+fn battery(plus: Text, minus: Text, v: Voltage, r: Resistance = 0.2ohm,
+           capacity: Charge = 0mAh, inside: Text = "~cell") = [
+    {kind = "V", nodes = [inside, minus], values = [v / 1V, 0, 0, 0, 0, capacity / 1C]},
+    resistor(inside, plus, r),
+]
+
+// A DC motor: winding resistance and inductance, at stall (no back-EMF).
+fn motor(a: Text, b: Text, r: Resistance, l: Inductance = 100uH) =
+    [resistor(a, "~winding", r), inductor("~winding", b, l)]
+
+// The settings of a simulation: a transient run of `stop`, by steps of `step`.
+fn transient(stop: Time, step: Time) = {stop = stop, step = step}

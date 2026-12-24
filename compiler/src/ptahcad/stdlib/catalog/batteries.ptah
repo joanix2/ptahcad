@@ -1,0 +1,77 @@
+// Catalogue of batteries: one pure function per pack.
+//
+//   body          Solid, centred on the cells, longest side along X
+//   mass, length (X), width (Y), height (Z), without the leads
+//   cells         cells in series; v_nom, v_max (charged), v_min (empty)
+//   capacity      charge; c_rate: continuous discharge, in capacities per hour
+//   plug          current its plugs can carry all the time; resistance: cells, leads, plugs
+//   series, parallel, count   how many batteries make it: `count` of them are bought
+
+fn lipo(name: Text, cells: Scalar, capacity: Charge, c_rate: Scalar, mass: Mass, l: Length,
+        w: Length, h: Length) = {
+    name = name, body = box(l, w, h), mass = mass, length = l, width = w, height = h, cells = cells,
+    v_nom = cells * 3.7V, v_max = cells * 4.2V, v_min = cells * 3.3V, capacity = capacity,
+    c_rate = c_rate, plug = 30A, resistance = cells * 15mohm, series = 1, parallel = 1, count = 1,
+    estimated = "resistance",
+}
+
+// A bare 18650 cell: the size is the format's. Estimated: 2600 mAh at 2 C, a common cell.
+fn cell_18650() = {
+    name = "18650", body = rotate(cylinder(9mm, 65mm), 90deg, Y), mass = 47g, length = 65mm,
+    width = 18mm, height = 18mm, cells = 1, v_nom = 3.7V, v_max = 4.2V, v_min = 3V,
+    capacity = 2600mAh, c_rate = 2, plug = 5.2A, resistance = 60mohm,
+    series = 1, parallel = 1, count = 1, estimated = "capacity, current, resistance",
+}
+
+// A wrapped 18650 sold with its leads and a red two-pin plug (ZYGY, 5 cells and a USB
+// charger): the shape of examples/li_ion_battery of the first ptahcad, 18 x 68 mm.
+// The plug is a JST RCY: 3 A on a 22 AWG lead. The label says 3000 mAh, 15 C; the best
+// cells of that size give 5 C, so 3 C is assumed until it is measured.
+// Estimated: 60 mohm of cell, 50 mohm of leads and contacts.
+fn li_ion_3000() = {
+    name = "Li-ion 3000 mAh, red plug", body = with_leads(18mm, 68mm), mass = 53g, length = 68mm,
+    width = 18mm, height = 18mm, cells = 1, v_nom = 3.7V, v_max = 4.2V, v_min = 3V,
+    capacity = 3000mAh, c_rate = 3, plug = 3A, resistance = 110mohm,
+    series = 1, parallel = 1, count = 1, estimated = "mass, capacity, current, resistance",
+}
+fn with_leads(d: Length, l: Length, lead: Length = 20mm) -> Solid = union(
+    rotate(cylinder(d / 2, l), 90deg, Y),
+    translate(rotate(cylinder(0.7mm, lead), 90deg, Y), (l / 2 + lead / 2, -1.5mm, 0mm)),
+    translate(rotate(cylinder(0.7mm, lead), 90deg, Y), (l / 2 + lead / 2, 1.5mm, 0mm)),
+    translate(box(10mm, 6mm, 4mm), (l / 2 + lead + 5mm, 0mm, 0mm)))
+
+// Several batteries `b` tied side by side: `series` groups of `parallel`. They are wired
+// on the board, each by its own plug, and charged one by one.
+fn pack(b, series: Scalar, parallel: Scalar) {
+    let n = series * parallel
+    let step = b.width + 0.2mm
+    let spots = nest(n)
+    let top = max([q[1] for q in spots])
+    let wide = max([q[0] for q in spots])
+    return {
+        name = b.name, mass = n * b.mass, length = b.length,
+        body = union([translate(b.body, (0mm, q[0] * step, (q[1] - top / 2) * step)) for q in spots]),
+        width = 2 * wide * step + b.width, height = top * step + b.height,
+        cells = series * b.cells, v_nom = series * b.v_nom, v_max = series * b.v_max,
+        v_min = series * b.v_min, capacity = parallel * b.capacity, c_rate = b.c_rate,
+        plug = parallel * b.plug, resistance = series / parallel * b.resistance,
+        series = series, parallel = parallel, count = n, estimated = b.estimated,
+    }
+}
+// Where round cells go, in cell diameters: three in a triangle, more in rows.
+fn nest(n: Scalar) {
+    let across = if n <= 4 then min(n, 2) else 3
+    return if n == 3 then [(-0.5, 0), (0.5, 0), (0, 0.866)]
+        else [(mod(k, across) - (across - 1) / 2, floor(k / across)) for k in range(n)]
+}
+
+// HobbyKing pages of each pack.
+fn lipo_2s_1000() = lipo("LiPo 2S 1000 mAh", 2, 1000mAh, 20, 57g, 68mm, 35mm, 14mm)       // Zippy-K 20C
+fn lipo_2s_2200() = lipo("LiPo 2S 2200 mAh", 2, 2200mAh, 40, 122g, 106mm, 35mm, 16mm)     // Turnigy 40C
+fn lipo_3s_1300() = lipo("LiPo 3S 1300 mAh", 3, 1300mAh, 20, 112g, 68mm, 34mm, 24mm)      // Zippy-K 20C
+fn lipo_3s_2200() = lipo("LiPo 3S 2200 mAh", 3, 2200mAh, 25, 181g, 107mm, 34mm, 24mm)     // Zippy Compact 25C
+
+fn all() = [cell_18650(), lipo_2s_1000(), lipo_2s_2200(), lipo_3s_1300(), lipo_3s_2200()]
+// Every way to join up to `most` batteries `b`, two to four groups in series.
+fn packs(b, most: Scalar = 8) =
+    flatten([[pack(b, s, p) for p in [1, 2, 3] if s * p <= most] for s in [2, 3, 4]])

@@ -1,0 +1,17 @@
+[package]
+name = "ptahcad-carried"
+description = "What the compiler carries: the program of each chip, and the simulated chip that tries it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ptahcad-core = { path = "../core" }
+ptahcad-sim = { path = "../sim" }
+
+[lints]
+workspace = true

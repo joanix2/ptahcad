@@ -1,0 +1,72 @@
+// Electronic boards, written in the DSL itself (ADR-024).
+//
+// A chip is a record: its KiCad footprint, its pins and the solid of its body.
+// `put` puts a chip on a board under a designator; `net` joins pins. A
+// `board` block takes the outline, the placed parts and the nets, checks them
+// and writes the KiCad netlist and board, and the JLCPCB BOM and placement.
+// `solid` builds the board as a Solid, for the 3D assembly.
+//
+// Board frame: x, y in the board plane, origin where the outline puts it; the
+// copper of the top side at z = thickness, the bottom side at z = 0.
+// A chip body is drawn in its own frame, standing on z = 0, centred on the
+// footprint's origin.
+
+type Point = (Length, Length)
+type Pin = (Text, Text)          // pin name, pads: "1", or "2,9" for several pads
+type Hole = (Length, Length, Length)  // x, y, radius
+
+// A chip, as a footprint, pins and a body. `lcsc`: the JLCPCB part number.
+// `model`: its electrical model for the simulation, elements of pcb.circuit on
+// its pin names (ADR-025); empty, the chip draws no current.
+// `rating`: the current one contact of a connector carries; 0, not stated.
+// `facts`: what its datasheet asks, for the review of the board: records of
+// pcb.datasheet on its pin names (ADR-033).
+fn chip(footprint: Text, pins: List[Pin], body: Solid, value: Text = "", lcsc: Text = "",
+        mpn: Text = "", description: Text = "", model = [], rating: Current = 0A, facts = []) = {
+    footprint = footprint, pins = pins, body = body, value = value, lcsc = lcsc, mpn = mpn,
+    description = description, model = model, rating = rating, facts = facts,
+}
+
+// What a component plugs into, for its `interface name = pcb.plug(...)` (ADR-028).
+//   contacts   their names, in the order of the pins; the same as those of the connector
+//   chained    the component passes the wires on to the next one: a bus
+//   current    what it draws all the time
+fn plug(contacts: List[Text], chained: Bool = false, current: Current = 0A) = {
+    contacts = contacts, chained = chained, current = current,
+}
+
+// A chip on a board: at (x, y), turned by `rotation` seen from the top, on the
+// "top" or the "bottom" side. `value` overrides the chip's (100n, 4.7k...), and
+// `model` its electrical model (a resistor's resistance, say).
+fn put(c, ref: Text, at: Point, rotation: Angle = 0deg, side: Text = "top",
+         value: Text = "", model = [], fixed: Bool = false) = {
+    ref = ref, footprint = c.footprint, model = if len(model) > 0 then model else c.model,
+    fixed = fixed,  // kept where it is by automatic placement (ADR-026)
+    value = if value != "" then value else (if c.value != "" then c.value else ref),
+    lcsc = c.lcsc, mpn = c.mpn, description = c.description, pins = c.pins, rating = c.rating,
+    facts = c.facts,
+    at = at, rotation = rotation, side = side,
+    // Placed in the board plane, z = 0 on the side's copper; `solid` lifts the top side.
+    body = translate(
+        rotate(if side == "bottom" then rotate(c.body, 180deg, (0, 1, 0)) else c.body, rotation),
+        (at[0], at[1], 0mm)),
+}
+
+// A pin of a placed part, for a net: pin(u1, "VDD").
+fn pin(p, name: Text) -> (Text, Text) = (p.ref, name)
+
+fn net(name: Text, pins: List[(Text, Text)]) = {name = name, pins = pins}
+
+// A rectangular outline centred on the origin.
+fn rectangle(w: Length, h: Length) -> List[Point] =
+    [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]
+
+// The board as a Solid: the plate with its holes and cut-outs, and the chip bodies.
+fn solid(outline: List[Point], thickness: Length = 1.6mm, parts = [], holes: List[Hole] = [],
+         cutouts = []) -> Solid = union(concat(
+    [difference(extrude(polygon(outline), thickness), concat(
+        [translate(cylinder(h[2], 3 * thickness), (h[0], h[1], 0mm)) for h in holes],
+        [translate(extrude(polygon(c), 3 * thickness), (0mm, 0mm, -thickness))
+         for c in cutouts]))],
+    [translate(p.body, (0mm, 0mm, if p.side == "bottom" then 0mm else thickness))
+     for p in parts]))

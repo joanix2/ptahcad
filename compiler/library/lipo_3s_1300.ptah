@@ -1,0 +1,13 @@
+// @label Batterie LiPo 3S 1300 mAh
+// @category Énergie
+// @source Page HobbyKing : Zippy-K 20C, 11,1 V, 112 g, 68 × 34 × 24 mm
+import catalog.batteries
+
+let lipo3s1_data = batteries.lipo_3s_1300()
+let lipo3s1_envelope = translate(lipo3s1_data.body, (0mm, 0mm, lipo3s1_data.height / 2))
+
+component lipo_3s_1300 {
+    material = lumped(lipo3s1_data.mass)
+    geometry = lipo3s1_envelope
+    interface lipo3s1_base = mount(axis = (0, 0, -1))
+}

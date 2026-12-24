@@ -1,0 +1,135 @@
+// Involute gears, written in the DSL itself (ADR-022): every tooth is a list of
+// points computed by pure functions, then extruded or revolved by the caller.
+//
+// All gears use a 20 deg pressure angle, an addendum of one module and a
+// dedendum of 1.25 module. `backlash` is the gap, on the pitch circle, that one
+// gear contributes: each tooth is thinned by backlash / 2, so two gears given
+// the same value leave a gap of `backlash` between their flanks.
+//
+// Conventions
+//  - spur_gear: in the XY plane, centred on the origin, tooth 0 centred on +X.
+//  - ring_rack: a rack revolved about Z (circular rack), centred on z = 0, a
+//    tooth gap centred on z = 0, the teeth repeating every pi * module.
+//  - bevel_gear: straight bevel gear for a 90 deg shaft angle. Pitch circle in
+//    the plane z = 0, pitch cone apex on +Z at rp / tan(delta), tooth 0 centred
+//    on +X. Teeth follow Tredgold's back-cone approximation: each tooth is the
+//    involute tooth of the virtual spur gear, drawn in the plane tangent to the
+//    back cone and extruded toward the apex.
+
+type Point = (Length, Length)
+type Polar = (Length, Angle)
+
+
+fn inv(a: Angle) -> Scalar = tan(a) - a / 1rad
+
+// Angular half-thickness at radius r of a tooth of pitch half-angle psi_p
+// (radial below the base circle rb).
+fn half_angle(r: Length, rb: Length, psi_p: Angle) -> Angle =
+    psi_p + (inv(20deg) - inv(acos(rb / max(r, rb)))) * 1rad
+
+// (radius, half-angle) along one flank, from the root to the tip. `teeth` may be
+// fractional: the virtual gear of a bevel gear.
+fn flank(m: Length, teeth: Scalar, backlash: Length, samples: Scalar = 8) -> List[Polar] {
+    let rp = m * teeth / 2
+    let rb = rp * cos(20deg)
+    let rf = rp - 1.25 * m
+    let ra = rp + m
+    let psi_p = (pi / (2 * teeth) - backlash / (4 * rp)) * 1rad
+    let start = max(rf, rb)
+    let radial = if rf < start then [(rf, half_angle(rf, rb, psi_p))] else []
+    return concat(
+        radial,
+        [(start + (ra - start) * k / samples,
+          half_angle(start + (ra - start) * k / samples, rb, psi_p)) for k in range(samples + 1)]
+    )
+}
+
+// Outline of a spur gear, counter-clockwise, tooth 0 centred on +X.
+fn spur_points(m: Length, teeth: Scalar, backlash: Length = 0mm) -> List[Point] {
+    let f = flank(m, teeth, backlash)
+    let pitch = 360deg / teeth
+    let rf = m * teeth / 2 - 1.25 * m
+    let a0 = f[0][1]
+    return flatten([
+        concat(
+            [(q[0] * cos(i * pitch - q[1]), q[0] * sin(i * pitch - q[1])) for q in f],
+            [(q[0] * cos(i * pitch + q[1]), q[0] * sin(i * pitch + q[1])) for q in reverse(f)],
+            [(rf * cos(i * pitch + a0 + (pitch - 2 * a0) * k / 4),
+              rf * sin(i * pitch + a0 + (pitch - 2 * a0) * k / 4)) for k in range(1, 4)]
+        )
+        for i in range(teeth)
+    ])
+}
+
+// Spur gear of `thickness` along Z, centred on the origin.
+fn spur_gear(m: Length, teeth: Scalar, thickness: Length, backlash: Length = 0mm) -> Solid =
+    translate(extrude(polygon(spur_points(m, teeth, backlash)), thickness),
+              (0mm, 0mm, -thickness / 2))
+
+// (r, z) profile of a circular rack, from the axis to the teeth, a gap centred
+// on z = 0, a little longer than `height` (the caller clips it).
+fn rack_points(m: Length, rp: Length, height: Length, backlash: Length = 0mm) -> List[Point] {
+    let p = pi * m
+    let half = (p / 2 - backlash / 2) / 2
+    let ta = tan(20deg)
+    let lo = -1.25 * m
+    let n = ceil(height / p / 2) + 1
+    let teeth = flatten([
+        [(rp + lo, (k + 0.5) * p - half + lo * ta), (rp + m, (k + 0.5) * p - half + m * ta),
+         (rp + m, (k + 0.5) * p + half - m * ta), (rp + lo, (k + 0.5) * p + half - lo * ta)]
+        for k in range(-n, n)
+    ])
+    return concat([(0mm, teeth[0][1])], teeth, [(0mm, teeth[-1][1])])
+}
+
+// Circular rack: annular teeth on a solid rod, along Z, centred on the origin.
+fn ring_rack(m: Length, rp: Length, height: Length, backlash: Length = 0mm) -> Solid =
+    intersection(
+        revolve(polygon(rack_points(m, rp, height, backlash)), 360deg),
+        cylinder(rp + 2 * m, height)
+    )
+
+// One tooth of a bevel gear, as a planar outline in the back-cone tangent plane:
+// x along the back cone generatrix, y tangential, origin at the foot of the
+// perpendicular from the apex (so that scaling about it moves toward the apex).
+fn bevel_tooth_points(f: List[Polar], deep: Length, shift: Length) -> List[Point] = concat(
+    [(deep * cos(f[0][1]) - shift, -deep * sin(f[0][1]))],
+    [(q[0] * cos(q[1]) - shift, -q[0] * sin(q[1])) for q in f],
+    [(q[0] * cos(q[1]) - shift, q[0] * sin(q[1])) for q in reverse(f)],
+    [(deep * cos(f[0][1]) - shift, deep * sin(f[0][1]))]
+)
+
+// Straight bevel gear meshing at 90 deg with a gear of `mate_teeth`. `face_width`
+// runs along the cone from the back toward the apex; `backing` is the body
+// thickness below the outer root circle.
+fn bevel_gear(m: Length, teeth: Scalar, mate_teeth: Scalar, face_width: Length,
+              backing: Length, backlash: Length = 0mm) -> Solid {
+    let delta = atan2(teeth * 1mm, mate_teeth * 1mm)  // pitch cone half-angle
+    let rp = m * teeth / 2
+    let cone = rp / sin(delta)                         // apex to pitch circle
+    let h = rp * cos(delta) / sin(delta)               // apex height
+    let rv = rp / cos(delta)                           // virtual pitch radius
+    let ob = -rp * sin(delta) / cos(delta)             // back cone apex, on the axis
+    let k = (cone - face_width) / cone                 // inner end / outer end
+    let d = (h - ob) * cos(delta)                      // apex to the tooth planes
+    let f = flank(m, teeth / cos(delta), backlash, 6)
+    let outline = polygon(bevel_tooth_points(f, rv - 1.75 * m, (h - ob) * sin(delta)))
+    let tooth = extrude(outline, d * (1 - k), scale = k)
+    let teeth_solids = [
+        place(tooth,
+              (d * sin(delta) * cos(i * 360deg / teeth), d * sin(delta) * sin(i * 360deg / teeth),
+               h - d * cos(delta)),
+              (cos(delta) * cos(i * 360deg / teeth), cos(delta) * sin(i * 360deg / teeth),
+               sin(delta)),
+              (-sin(i * 360deg / teeth), cos(i * 360deg / teeth), 0))
+        for i in range(teeth)
+    ]
+    let rf = rv - 1.25 * m
+    let ro_r = rf * cos(delta)
+    let ro_z = ob + rf * sin(delta)
+    let body = revolve(polygon([
+        (0mm, ro_z - backing), (ro_r, ro_z - backing), (ro_r, ro_z),
+        (k * ro_r, h + k * (ro_z - h)), (0mm, h + k * (ro_z - h))
+    ]), 360deg)
+    return union(concat([body], teeth_solids))
+}

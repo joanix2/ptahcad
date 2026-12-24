@@ -1,0 +1,43 @@
+# The program of the microcontrollers (ADR-035). `core` is what it decides, without any
+# hardware: its tests run on any computer. `board` is the same thing on a chip, `sim` a chip
+# that only exists in the computer, and `carried` what the compiler carries of all this.
+[workspace]
+members = ["core", "board", "sim", "carried"]
+default-members = ["core"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+heapless = "0.9.4"
+libm = "0.2"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+# Small enough to sit in the 64 KB of an STM32F072.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = 1
+overflow-checks = true
+
+# A chip that only exists in the computer has room, and no time to lose.
+[profile.release.package.ptahcad-sim]
+opt-level = 3
+overflow-checks = false
+
+# What the compiler carries: nothing in it for a debugger.
+[profile.carried]
+inherits = "release"
+debug = 0
+strip = true

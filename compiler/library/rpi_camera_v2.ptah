@@ -1,0 +1,14 @@
+// @label Caméra Raspberry Pi v2
+// @category Électronique
+// @source Plan mécanique Camera Module v2 : 25 × 23,86 mm, trous Ø 2,2 mm à 21 × 12,5 mm d'entraxe ; reprise de l'ancien ptahcad
+// @note L'objectif est décalé vers les trous du haut ; nappe sortant en bas.
+import catalog.sensors
+
+let cam_data = sensors.rpi_camera_v2()
+let cam_envelope = cam_data.body
+
+component rpi_camera_v2 {
+    material = lumped(cam_data.mass)
+    geometry = cam_envelope
+    interface cam_mount = mount(axis = (0, 0, -1))
+}

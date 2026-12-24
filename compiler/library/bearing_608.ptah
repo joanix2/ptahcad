@@ -1,0 +1,15 @@
+// @label Roulement 608 (8 × 22 × 7)
+// @category Mécanique
+// @source ISO 15 : alésage 8 mm, diamètre extérieur 22 mm, largeur 7 mm
+// @note Pour un logement imprimé, prévoir 0,1 à 0,2 mm de jeu sur le diamètre extérieur.
+import catalog.mechanics
+
+let b608_data = mechanics.bearing_608()
+let b608_envelope = b608_data.body
+
+component bearing_608 {
+    material = lumped(b608_data.mass)
+    geometry = b608_envelope
+    interface b608_seat = mount(axis = (0, 0, -1))
+    interface b608_bore_axis = bore(origin = (0mm, 0mm, b608_data.width / 2))
+}

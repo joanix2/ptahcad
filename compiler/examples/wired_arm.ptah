@@ -1,0 +1,57 @@
+// A two-servo arm and a lamp, wired to a small board: one cable per bus (ADR-028).
+module examples.wired_arm
+
+import pcb.layout as pcb
+
+component servo {
+    material = lumped(20g)
+    interface case = mount(axis = Z)
+    interface shaft = output(axis = Z)
+    interface bus = pcb.plug(["GND", "V", "DATA"], chained = true, current = 0.5A)
+}
+component lamp {
+    material = lumped(5g)
+    interface case = mount(axis = Z)
+    interface supply = pcb.plug(["V", "GND"], current = 1A)
+}
+part base {
+    material = PLA
+    geometry = box(40mm, 40mm, 10mm)
+    interface floor = mount(axis = Z)
+    interface seat = mount(axis = Z)
+}
+part arm {
+    material = PLA
+    geometry = box(40mm, 10mm, 10mm)
+    interface horn = bore(axis = Z)
+    interface seat = mount(axis = Z)
+}
+fn header(ref: Text, x: Length, pins, rating: Current) = pcb.put(
+    pcb.chip("Lib:Header", pins, translate(box(5mm, 5mm, 5mm), (0mm, 0mm, 2.5mm)),
+             value = "BUS", rating = rating), ref, (x, 0mm))
+let j1 = header("J1", -20mm, [("GND", "1"), ("V", "2"), ("DATA", "3")], 3A)
+let u1 = header("U1", 20mm, [("SERIAL", "1")], 0A)
+let j2 = header("J2", 0mm, [("V", "1"), ("GND", "2"), ("NC_1", "3")], 3A)
+board card {
+    outline = pcb.rectangle(60mm, 20mm)
+    parts = [j1, j2, u1]
+    nets = [pcb.net("GND", [pcb.pin(j1, "GND"), pcb.pin(j2, "GND")]),
+            pcb.net("VCC", [pcb.pin(j1, "V"), pcb.pin(j2, "V")]),
+            pcb.net("BUS", [pcb.pin(j1, "DATA"), pcb.pin(u1, "SERIAL")])]
+}
+assembly robot {
+    instance base = base
+    instance shoulder = servo
+    instance upper = arm
+    instance elbow = servo
+    instance fore = arm
+    instance light = lamp
+    ground base.floor
+    joint a = fixed(base.seat, shoulder.case)
+    joint turn = revolute(shoulder.shaft, upper.horn, (-90deg, 90deg))
+    joint b = fixed(upper.seat, elbow.case)
+    joint bend = revolute(elbow.shaft, fore.horn, (-90deg, 90deg))
+    joint c = fixed(fore.seat, light.case)
+    cable limb = [card.J1, shoulder.bus, elbow.bus]
+    cable lighting = [card.J2, light.supply]
+}

@@ -1,0 +1,208 @@
+// Carte de démonstration : un Raspberry Pi Pico enfiché commande huit servos et lit deux
+// tensions. Elle montre toute la chaîne électronique du langage sur une petite carte : les
+// pièces et leurs liaisons, la simulation, le pire cas, le placement, le programme de la puce
+// et la commande.
+//
+//   7 à 20 V (J1) -> F1, fusible -> Q1, contre les fils inversés -> VIN
+//      VIN -> U2 -> 5 V du Pico (toujours)      VIN -> U3 -> 5 V des servos (quand le Pico le permet)
+//   Pico (J2 et J3) -> U1, huit sorties sur trois fils -> les servos
+//                   <- U4, les tensions, l'une après l'autre sur une broche ; U5, la centrale inertielle
+//
+// Repère : vue côté pièces, x vers la droite, y vers le haut.
+module demo_board
+import pcb.layout as pcb
+import pcb.parts as pp
+import pcb.chips as chips
+import pcb.values as v
+import pcb.circuit as e
+import pcb.fab as fab
+import pcb.delivery as delivery
+import pcb.review as review
+import pcb.program as run
+
+fn width() = 65mm
+fn height() = 56mm
+fn screws() = [(-29mm, -24.5mm), (29mm, -24.5mm), (-29mm, 24.5mm), (29mm, 24.5mm)]
+
+// ---- Réglages -------------------------------------------------------------------------------
+let most = 3A                            // au plus pour les servos, avant que le programme coupe
+assert cinq_volts: abs(chips.sy8205_volts(110kohm, 15kohm) - 5V) < 50mV
+assert depart_en_douceur: 120uF * 5V / chips.sy8205_rise(100nF) < 0.5A
+
+// ---- Le Pico : (liaison, broche, fonction) ------------------------------------------------------
+let brain = [
+    ("CHAIN_DATA", "GP6", "PIO0"), ("CHAIN_CLOCK", "GP7", "PIO0"), ("CHAIN_LATCH", "GP14", "PIO0"), ("SERVOS_ON", "GP19", "GPIO"),
+    ("LEVEL", "GP27", "ADC_IN1"), ("LEVEL_A", "GP21", "GPIO"), ("LEVEL_B", "GP20", "GPIO"), ("LEVEL_C", "GP16", "GPIO"),
+    ("SDA", "GP4", "I2C0_SDA"), ("SCL", "GP5", "I2C0_SCL"),
+    ("IMU_OUT", "GP0", "SPI0_RX"), ("IMU_SELECT", "GP10", "GPIO"), ("IMU_CLOCK", "GP2", "SPI0_SCK"), ("IMU_IN", "GP3", "SPI0_TX"),
+    ("SENSOR_1", "GP28", "GPIO"), ("SENSOR_2", "GP17", "GPIO"),
+    ("STATUS", "GP9", "GPIO"), ("ALARM", "GP1", "GPIO")]
+let servos = [
+    ("SERVO_1", "Q3", "OUT"), ("SERVO_2", "Q7", "OUT"), ("SERVO_3", "Q4", "OUT"), ("SERVO_4", "Q1", "OUT"),
+    ("SERVO_5", "Q0", "OUT"), ("SERVO_6", "Q6", "OUT"), ("SERVO_7", "Q5", "OUT"), ("SERVO_8", "Q2", "OUT")]
+let levels = [("LEVEL_SUPPLY", "Y0", "IN"), ("LEVEL_SERVOS", "Y1", "IN")]
+
+// ---- Prises et supports -----------------------------------------------------------------------------
+let supply = pcb.put(chips.screws_2(), "J1", (-17.9mm, 23.2mm), rotation = 180deg, value = "7-20V", fixed = true)
+let pico_left = pcb.put(chips.pico_left("PICO"), "J2", (-8.89mm, 22.16mm), value = "PICO", fixed = true)
+let pico_right = pcb.put(chips.pico_right("PICO"), "J3", (8.89mm, 22.16mm), value = "PICO", fixed = true)
+let headers = [
+    pcb.put(chips.servo_pins(), ["J4", "J5", "J6", "J7", "J8", "J9", "J10", "J11"][i], (-30mm, 8.74mm - 2.54mm * i), rotation = 90deg,
+            value = ["1", "2", "3", "4", "5", "6", "7", "8"][i], fixed = true)
+    for i in range(8)]
+let sensors = [
+    pcb.put(chips.sensor_pins(), "J13", (-2.54mm, -26.5mm), rotation = 180deg, value = "S1", fixed = true),
+    pcb.put(chips.sensor_pins(), "J14", (2.54mm, -26.5mm), rotation = 180deg, value = "S2", fixed = true)]
+let qwiic = pcb.put(chips.qwiic(), "J12", (29.4mm, 15.5mm), rotation = 90deg, value = "I2C", fixed = true)
+
+// ---- Entrée : fusible, fils inversés ------------------------------------------------------------------
+let fuse = pcb.put(pp.fuse_1206("5A", 5A, lcsc = "C136354"), "F1", (-4.4mm, 12.25mm), rotation = 270deg)
+let guard = pcb.put(chips.hl3401a(), "Q1", (-0.8mm, 9.3mm), rotation = 270deg)
+let gate = pcb.put(v.r10k(), "R1", (-0.55mm, 10.9mm), rotation = 180deg)
+let clamp = pcb.put(pp.zener_sod123("BZT52C8V2", 8.2V, lcsc = "C19077406"), "D1", (-0.3mm, 7.05mm), rotation = 0deg)
+
+// ---- Deux fois le même convertisseur : le Pico, les servos ---------------------------------------------
+fn coil() = pp.inductor_7x6("3.3u", "C408446", 3.3uH, 22mohm, 8.5A)
+let sides = ["PICO", "SERVOS"]
+let bucks = [pcb.put(chips.sy8205(5V), "U2", (24.5mm, -1mm), rotation = 180deg), pcb.put(chips.sy8205(5V), "U3", (16.05mm, -4.6mm), rotation = 180deg)]
+let coils = [pcb.put(coil(), "L1", (23.15mm, 5.75mm), rotation = 90deg), pcb.put(coil(), "L2", (16.75mm, -11.15mm), rotation = 180deg)]
+let inputs = [
+    [pcb.put(v.c10u(), "C1", (22.7mm, -5.4mm), rotation = 90deg), pcb.put(v.c100n50(), "C2", (24.2mm, -4.9mm), rotation = 270deg)],
+    [pcb.put(v.c10u(), "C3", (20.65mm, -5.9mm), rotation = 270deg), pcb.put(v.c100n50(), "C4", (13.9mm, -0.3mm), rotation = 0deg)]]
+let outputs = [
+    [pcb.put(v.c100u(), "C5", (18.4mm, 4.55mm), rotation = 90deg)],
+    [pcb.put(v.c100u(), "C6", (11.85mm, -11.15mm), rotation = 90deg), pcb.put(v.c100u(), "C7", (15.4mm, -15.85mm), rotation = 180deg)]]
+let boost = [pcb.put(v.c100n(), "C8", (25.65mm, -4.65mm), rotation = 0deg), pcb.put(v.c100n(), "C9", (15.65mm, -0.95mm), rotation = 180deg)]
+let inside = [pcb.put(v.c1u(), "C10", (20.3mm, -2.05mm), rotation = 90deg), pcb.put(v.c1u(), "C11", (17.35mm, -0.95mm), rotation = 180deg)]
+let ramps = [pcb.put(v.c100n(), "C12", (28.7mm, -1.35mm), rotation = 90deg), pcb.put(v.c100n(), "C13", (20.25mm, -3.75mm), rotation = 270deg)]
+let quick = [pcb.put(v.c100p(), "C14", (19.2mm, -0.4mm), rotation = 270deg), pcb.put(v.c100p(), "C15", (11.6mm, -6.35mm))]
+// 0,6 V sur FB, donc 5,0 V : 110 kohm en haut, en deux valeurs courantes, et 15 kohm en bas.
+let highs = [
+    [pcb.put(v.r100k(), "R2", (18.55mm, 1.25mm), rotation = 90deg), pcb.put(v.r10k(), "R3", (20.05mm, 1.05mm), rotation = 0deg)],
+    [pcb.put(v.r100k(), "R4", (11.6mm, -7.5mm), rotation = 180deg), pcb.put(v.r10k(), "R5", (11.6mm, -5.2mm), rotation = 0deg)]]
+let lows = [pcb.put(v.r15k(), "R6", (20.3mm, -0.3mm), rotation = 90deg), pcb.put(v.r15k(), "R7", (11.85mm, -3.85mm), rotation = 90deg)]
+let hold = pcb.put(v.r10k(), "R8", (11.35mm, -2.2mm), rotation = 270deg)          // les servos restent éteints tant que le Pico ne dit rien
+
+// ---- Huit sorties sur trois fils -------------------------------------------------------------------
+let chain = pcb.put(chips.hc595("CHAIN", 0, last = true), "U1", (-16.65mm, -1.7mm), rotation = 0deg)
+let chain_near = pcb.put(v.c100n(), "C16", (-12.3mm, -2.15mm), rotation = 270deg)
+let guards = [
+    pcb.put(v.r330(), "R9", (-22mm, 8.74mm), rotation = 180deg), pcb.put(v.r330(), "R10", (-22mm, 6.20mm), rotation = 180deg),
+    pcb.put(v.r330(), "R11", (-22mm, 3.66mm), rotation = 180deg), pcb.put(v.r330(), "R12", (-22mm, 1.12mm), rotation = 180deg),
+    pcb.put(v.r330(), "R13", (-22mm, -1.42mm), rotation = 180deg), pcb.put(v.r330(), "R14", (-22mm, -3.96mm), rotation = 180deg),
+    pcb.put(v.r330(), "R15", (-22mm, -6.50mm), rotation = 180deg), pcb.put(v.r330(), "R16", (-22mm, -9.04mm), rotation = 180deg)]
+
+// ---- Mesures : deux tensions, l'une après l'autre -------------------------------------------------------------
+let mux = pcb.put(chips.hc4051(), "U4", (3.35mm, -3.3mm), rotation = 0deg)
+let mux_near = pcb.put(v.c100n(), "C17", (-1mm, -2.9mm), rotation = 90deg)
+let tops = [pcb.put(v.r100k(), "R17", (5.55mm, 4.25mm), rotation = 180deg), pcb.put(v.r10k(), "R18", (-1.25mm, -7.8mm), rotation = 270deg)]
+let bottoms = [pcb.put(v.r10k(), "R19", (5.35mm, 3.1mm), rotation = 180deg), pcb.put(v.r10k(), "R20", (-1.35mm, -6.4mm), rotation = 0deg)]
+let stills = [pcb.put(v.c100n(), "C18", (3.7mm, 3mm), rotation = 180deg), pcb.put(v.c100n(), "C19", (-1mm, -4.7mm), rotation = 90deg)]
+let pulls = [pcb.put(v.r4k7(), "R21", (-2mm, 1.7mm), rotation = 180deg), pcb.put(v.r4k7(), "R22", (-2.55mm, 0.5mm), rotation = 180deg)]
+
+// ---- Une centrale inertielle, deux capteurs de 3,3 V ------------------------------------------------------
+let imu = pcb.put(chips.lsm6ds3(interrupt = false), "U5", (-5.2mm, -3.1mm), rotation = 270deg)
+let imu_near = [pcb.put(v.c100n(), "C20", (-2.1mm, -2.2mm), rotation = 90deg), pcb.put(v.c100n(), "C21", (-5.35mm, -6.45mm), rotation = 180deg)]
+let shields = [pcb.put(v.r1k(), "R25", (-0.15mm, -20.3mm), rotation = 270deg), pcb.put(v.r1k(), "R26", (6.15mm, -14.35mm), rotation = 270deg)]
+
+// ---- Témoins --------------------------------------------------------------------------------------
+let lights = [
+    pcb.put(v.green("OK"), "D2", (-30.6mm, 20.55mm), rotation = 90deg, fixed = true), pcb.put(v.red("ALARME"), "D3", (-30.6mm, 17mm), rotation = 90deg, fixed = true)]
+let lights_r = [pcb.put(v.r1k(), "R23", (-23.5mm, 13.55mm), rotation = 90deg), pcb.put(v.r1k(), "R24", (-28.05mm, 15.15mm), rotation = 180deg)]
+
+let parts = concat(
+    [supply, pico_left, pico_right], headers, sensors, [qwiic, fuse, guard, gate, clamp],
+    bucks, coils, flatten(inputs), flatten(outputs), boost, inside, ramps, quick, flatten(highs), lows, [hold],
+    [chain, chain_near], guards, [mux, mux_near], tops, bottoms, stills, pulls, [imu], imu_near, shields, lights, lights_r)
+
+// ---- Liaisons --------------------------------------------------------------------------------------------------------
+fn all(list, pin: Text) = [pcb.pin(p, pin) for p in list]
+fn on(p, pins: List[Text]) = [pcb.pin(p, n) for n in pins]
+let wires = [
+    ("CHAIN_DATA", on(chain, ["SER"])), ("CHAIN_CLOCK", on(chain, ["SHIFT"])), ("CHAIN_LATCH", on(chain, ["LATCH"])),
+    ("SERVOS_ON", concat(on(hold, ["p1"]), on(bucks[1], ["EN"]))),
+    ("LEVEL", on(mux, ["OUT"])), ("LEVEL_A", on(mux, ["S0"])), ("LEVEL_B", on(mux, ["S1"])), ("LEVEL_C", on(mux, ["S2"])),
+    ("SDA", concat(on(qwiic, ["SDA"]), on(pulls[0], ["p1"]))), ("SCL", concat(on(qwiic, ["SCL"]), on(pulls[1], ["p1"]))),
+    ("IMU_CLOCK", on(imu, ["SCL"])), ("IMU_OUT", on(imu, ["SA0"])), ("IMU_IN", on(imu, ["SDA"])), ("IMU_SELECT", on(imu, ["CS"])),
+    ("SENSOR_1", on(shields[0], ["p1"])), ("SENSOR_2", on(shields[1], ["p1"])),
+    ("STATUS", on(lights_r[0], ["p1"])), ("ALARM", on(lights_r[1], ["p1"]))]
+let nets = concat(
+    [pcb.net("GND", concat(
+        on(supply, ["GND"]), [("PICO", "GND")], all(headers, "GND"), on(qwiic, ["GND"]), on(gate, ["p2"]), on(hold, ["p2"]),
+        all(bucks, "GND"), all(flatten(inputs), "p2"), all(flatten(outputs), "p2"), all(inside, "p2"), all(ramps, "p2"), all(lows, "p2"),
+        on(chain, ["GND", "OE"]), on(chain_near, ["p2"]), on(mux, ["GND", "VEE", "OFF"]), on(mux_near, ["p2"]), all(bottoms, "p2"),
+        all(stills, "p2"), on(imu, ["GND", "SDX", "SCX"]), all(imu_near, "p2"), all(sensors, "GND"), all(lights, "K"))),
+     pcb.net("POWER", concat(on(supply, ["V"]), on(fuse, ["p1"]))),
+     pcb.net("FUSED", concat(on(fuse, ["p2"]), on(guard, ["D"]))),
+     pcb.net("GATE", concat(on(guard, ["G"]), on(gate, ["p1"]), on(clamp, ["p2"]))),
+     pcb.net("VIN", concat(on(guard, ["S"]), on(clamp, ["p1"]), all(bucks, "IN"), all(flatten(inputs), "p1"), on(tops[0], ["p1"]),
+        on(bucks[0], ["EN"]))),
+     pcb.net("VSYS", concat(on(coils[0], ["p2"]), all(outputs[0], "p1"), on(highs[0][0], ["p1"]), on(quick[0], ["p1"]), [("PICO", "VSYS")])),
+     pcb.net("SERVOS", concat(on(coils[1], ["p2"]), all(outputs[1], "p1"), on(highs[1][0], ["p1"]), on(quick[1], ["p1"]), all(headers, "V"),
+        on(tops[1], ["p1"]))),
+     pcb.net("V3V3", concat([("PICO", "V3V3")], on(chain, ["VCC", "CLR"]), on(chain_near, ["p1"]), on(mux, ["VCC"]), on(mux_near, ["p1"]),
+        all(pulls, "p2"), on(qwiic, ["V3V3"]), on(imu, ["VDD", "VDDIO"]), all(imu_near, "p1"), all(sensors, "V3V3")))],
+    [pcb.net("LX_" + sides[k], concat(on(bucks[k], ["LX"]), on(coils[k], ["p1"]), on(boost[k], ["p2"]))) for k in range(2)],
+    [pcb.net("BS_" + sides[k], concat(on(bucks[k], ["BS"]), on(boost[k], ["p1"]))) for k in range(2)],
+    [pcb.net("VCC_" + sides[k], concat(on(bucks[k], ["VCC"]), on(inside[k], ["p1"]))) for k in range(2)],
+    [pcb.net("SS_" + sides[k], concat(on(bucks[k], ["SS"]), on(ramps[k], ["p1"]))) for k in range(2)],
+    [pcb.net("FB_" + sides[k], concat(on(bucks[k], ["FB"]), on(highs[k][1], ["p2"]), on(quick[k], ["p2"]), on(lows[k], ["p1"]))) for k in range(2)],
+    [pcb.net("MID_" + sides[k], concat(on(highs[k][0], ["p2"]), on(highs[k][1], ["p1"]))) for k in range(2)],
+    [pcb.net(k[0], concat([("PICO", b[1]) for b in brain if b[0] == k[0]], k[1])) for k in wires],
+    [pcb.net(servos[i][0], concat([("CHAIN", servos[i][1])], on(guards[i], ["p1"]))) for i in range(8)],
+    [pcb.net(servos[i][0] + "_OUT", concat(on(guards[i], ["p2"]), on(headers[i], ["PWM"]))) for i in range(8)],
+    [pcb.net(levels[i][0], concat(on(mux, [levels[i][1]]), on(tops[i], ["p2"]), on(bottoms[i], ["p1"]), on(stills[i], ["p1"]))) for i in range(2)],
+    [pcb.net("SENSOR_" + ["1", "2"][i] + "_IN", concat(on(shields[i], ["p2"]), on(sensors[i], ["SIGNAL"]))) for i in range(2)],
+    [pcb.net("OK_LED", concat(on(lights_r[0], ["p2"]), on(lights[0], ["A"]))), pcb.net("ALARM_LED", concat(on(lights_r[1], ["p2"]), on(lights[1], ["A"])))])
+
+// ---- Essai simulé, en 40 ms ------------------------------------------------------------------------------------
+// 12 V à 1 ms ; à 15 ms le programme permet les servos, qui prennent 0,2 A chacun ; de 25 à
+// 30 ms un servo est en court-circuit.
+let lead = 0.05ohm
+let ordered = [("PICO." + b[1]) for b in brain if b[0] == "SERVOS_ON"]
+fn draws(ref: Text, i: Current) = e.resistor(ref + ".V", ref + ".GND", 5V / i)
+let trial = concat(
+    [e.step("~supply", "J1.GND", 0V, 12V, 1ms), e.resistor("~supply", "J1.V", lead), e.resistor("J12.V3V3", "J12.GND", 3.3V / 50mA)],
+    [e.step("~order", "GND", 0V, 3.3V, 15ms)], [e.resistor("~order", pin, 30ohm) for pin in ordered],
+    [draws(h.ref, 0.2A) for h in headers],
+    [e.step("~start", "GND", 0V, 1V, 25ms), e.step("~end", "~start", 0V, -1V, 30ms), e.switch("J4.V", "J4.GND", "~end", "GND", 0.5V, 50mohm)])
+let worst = concat(
+    [e.voltage("~supply", "J1.GND", 12V), e.resistor("~supply", "J1.V", lead), e.voltage("~order", "PICO.GND", 3.3V)],
+    [e.resistor("~order", pin, 30ohm) for pin in ordered], [draws(h.ref, most / 8) for h in headers])
+
+// ---- Le programme du Pico ---------------------------------------------------------------------------------------
+fn level(name: Text, net: Text, scale: Scalar) =
+    run.measure(name, "V", run.behind("LEVEL", "U4", chips.inputs(), net), scale)
+let told = run.program(run.pico("PICO"), concat(
+    [run.times(), run.chain("SERVOS", "CHAIN_DATA", "CHAIN_CLOCK", "CHAIN_LATCH", 8),
+     run.mux("LEVEL", "LEVEL", ["LEVEL_A", "LEVEL_B", "LEVEL_C"])],
+    [run.servo(servos[i][0], "servos", run.behind("SERVOS", "CHAIN", chips.outputs(), servos[i][0])) for i in range(8)],
+    [level("SUPPLY", "LEVEL_SUPPLY", 110 / 10), level("SERVOS", "LEVEL_SERVOS", 20 / 10)],
+    [run.limits("SUPPLY_WRONG", "all", "SUPPLY", 6.5, 21, after = 50ms),
+     run.limits("SERVOS_POWER", "all", "SERVOS", 4.5, 5.5, after = 50ms, blind = 60ms)],
+    [run.input("SENSOR_" + n, "SENSOR_" + n) for n in ["1", "2"]],
+    [run.enable(["servos"], "SERVOS_ON"), run.light("status", "STATUS"), run.light("alarm", "ALARM"), run.motion("IMU_SELECT", "IMU_CLOCK", "IMU_OUT", "IMU_IN"), run.i2c("QWIIC", "SDA", "SCL")]))
+
+board demo_board {
+    outline = pcb.rectangle(width(), height())
+    layers = 2
+    fab = fab.jlcpcb(2)
+    review = review.careful()
+    delivery = delivery.france()
+    holes = [(q[0], q[1], 1.35mm) for q in screws()]
+    heads = 3.1mm
+    parts = parts
+    nets = nets
+    circuit = trial
+    simulate = e.transient(stop = 40ms, step = 50us)
+    worst = worst
+    uses = concat([("PICO", b[1], b[2]) for b in brain], [("CHAIN", s[1], s[2]) for s in servos], [("U4", s[1], s[2]) for s in levels])
+    choices = [([s[0] for s in servos], "OUT"), ([b[0] for b in brain if b[2] == "GPIO"], "GPIO"),
+               ([b[0] for b in brain if b[2] == "PIO0"], "PIO0"),
+               (["IMU_OUT"], "SPI0_RX"), (["IMU_CLOCK"], "SPI0_SCK"), (["IMU_IN"], "SPI0_TX")]
+    near = concat(
+        flatten([[(pcb.pin(coils[k], "p2"), pcb.pin(c, "p1"), 5mm) for c in outputs[k]] for k in range(2)]),
+        [(pcb.pin(guard, "S"), pcb.pin(clamp, "p1"), 8mm)])
+    program = told
+    apart = ["Un Raspberry Pi Pico H par carte (pas un Pico 2 : sa puce est différente). Il s'enfiche sur les deux longs supports."]
+}

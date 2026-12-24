@@ -1,0 +1,95 @@
+// Catalogue of single-board computers: one pure function per board.
+//
+// Frame: the board lies on z = 0, centred, components up, its ports along the
+// edge y < 0 when it has a port edge.
+//   body, mass, width (X), height (Y), depth (Z, with components)
+//   holes         (x, y) of the mounting holes; hole_r
+//   power         electrical power under load; v_min, v_max: supply input
+//   tops          neural network throughput, in 10^12 operations per second
+//                 (0: no accelerator)
+//   csi_pins, csi_cable   camera connector: 15 contacts 1 mm apart, or 22 contacts 0.5 mm
+//                 apart; longest cable sold from it to a 15-pin camera module
+//                 (22 pins: raspberrypi.com, 500 mm; 15 pins: Adafruit 1731, 610 mm)
+//   plugs         room taken by the plugs in use: a box, its size then its centre (estimated)
+
+fn flat_board(w: Length, h: Length, pcb: Length, holes, r: Length, blocks) -> Solid = union(concat(
+    [difference(translate(box(w, h, pcb), (0mm, 0mm, pcb / 2)),
+                [translate(cylinder(r, 3 * pcb), (p[0], p[1], pcb / 2)) for p in holes])],
+    [translate(box(b[0], b[1], b[2]), (b[3], b[4], pcb + b[2] / 2)) for b in blocks]))
+
+// 65 x 30 mm (raspberrypi.com), 1.4 W under load (raspberry.tips), 512 MB of memory.
+// Its supply and USB sockets are both micro-USB, on the long edge y < 0. Estimated: mass.
+fn raspberry_pi_zero_2w() = {
+    name = "Raspberry Pi Zero 2 W",
+    body = flat_board(65mm, 30mm, 1.4mm, zero_holes(), 1.35mm, [(15mm, 15mm, 1.2mm, -4mm, 0mm)]),
+    mass = 11g, width = 65mm, height = 30mm, depth = 5mm, holes = zero_holes(), hole_r = 1.35mm,
+    power = 1.4W, v_min = 4.75V, v_max = 5.25V, tops = 0, estimated = "mass",
+    csi_pins = 22, csi_cable = 500mm,
+    plugs = [32mm, 28mm, 8mm, 15mm, -29mm, 3mm],
+}
+fn zero_holes() = [(-29mm, -11.5mm), (29mm, -11.5mm), (-29mm, 11.5mm), (29mm, 11.5mm)]
+
+// Raspberry Pi mechanical drawing: 85 x 56 mm, holes 58 x 49 mm apart, 3.5 mm
+// from the edges. About 6 to 8 W under load (raspberry.tips).
+fn pi_holes() = [(-39mm, -24.5mm), (19mm, -24.5mm), (-39mm, 24.5mm), (19mm, 24.5mm)]
+fn pi_body() -> Solid = flat_board(85mm, 56mm, 1.4mm, pi_holes(), 1.35mm,
+    [(21mm, 53mm, 16mm, 34mm, 0mm), (51mm, 5mm, 8.5mm, -10mm, 24.5mm)])
+fn pi_plugs() = [12mm, 53mm, 16mm, 54.2mm, 0mm, 9.4mm]   // on its USB and network ports
+// Raspberry Pi 3 B and B+: 85 x 56 x 17 mm, micro-USB 5 V 2.5 A, 1 GB of memory, 15-pin camera
+// connector (data sheet). Estimated: mass, power.
+fn raspberry_pi_3() = {
+    name = "Raspberry Pi 3", body = pi_body(), mass = 45g, width = 85mm, height = 56mm, depth = 17.4mm,
+    holes = pi_holes(), hole_r = 1.35mm, power = 5W, v_min = 4.75V, v_max = 5.25V, tops = 0,
+    estimated = "mass, power",
+    csi_pins = 15, csi_cable = 610mm, plugs = pi_plugs(),
+}
+fn raspberry_pi_4() = {
+    name = "Raspberry Pi 4", body = pi_body(), mass = 46g, width = 85mm, height = 56mm, depth = 17.4mm,
+    holes = pi_holes(), hole_r = 1.35mm, power = 7W, v_min = 4.75V, v_max = 5.25V, tops = 0,
+    estimated = "",
+    csi_pins = 15, csi_cable = 610mm, plugs = pi_plugs(),
+}
+// 8.8 W under full CPU load (raspberry.tips). Estimated: mass (the Pi 4's).
+fn raspberry_pi_5() = {
+    name = "Raspberry Pi 5", body = pi_body(), mass = 46g, width = 85mm, height = 56mm, depth = 17.4mm,
+    holes = pi_holes(), hole_r = 1.35mm, power = 8.8W, v_min = 4.75V, v_max = 5.25V, tops = 0,
+    estimated = "mass",
+    csi_pins = 22, csi_cable = 500mm, plugs = pi_plugs(),
+}
+
+// Developer kit B01: 100 x 80 x 29 mm, 238 g with its packaging (Waveshare),
+// 5 V, modes of 5 and 10 W, 472 GFLOPS. Estimated: mass, holes.
+fn nano_holes() = [(-46mm, -36mm), (46mm, -36mm), (-46mm, 36mm), (46mm, 36mm)]
+fn jetson_nano() = {
+    name = "Jetson Nano",
+    body = flat_board(100mm, 80mm, 1.6mm, nano_holes(), 1.35mm,
+                 [(60mm, 45mm, 27.4mm, 0mm, 8mm), (90mm, 17mm, 15mm, 0mm, -31.5mm)]),
+    mass = 238g, width = 100mm, height = 80mm, depth = 29mm, holes = nano_holes(), hole_r = 1.35mm,
+    power = 10W, v_min = 4.75V, v_max = 5.25V, tops = 0.47, estimated = "mass, holes",
+    csi_pins = 15, csi_cable = 610mm, plugs = [90mm, 30mm, 15mm, 0mm, -55mm, 9.1mm],
+}
+
+// Developer kit: 103 x 90.5 x 34.77 mm, 67 TOPS, modes of 7, 15 and 25 W (NVIDIA);
+// DC jack 9 to 20 V (NVIDIA forum). Shape of the first ptahcad (examples/
+// compute_board, 104 x 90 x 37 mm), whose holes were estimated from photos.
+// `power`: the mode it is set to (nvpmodel).
+fn orin_holes() = [(-48mm, -41mm), (48mm, -41mm), (-48mm, 41mm), (48mm, 41mm)]
+fn jetson_orin_nano(power: Power = 25W) = {
+    name = "Jetson Orin Nano Super",
+    body = flat_board(104mm, 90mm, 1.6mm, orin_holes(), 1.5mm, [
+        (71mm, 61mm, 4mm, 10.5mm, 8.5mm),                 // module
+        (62mm, 56mm, 25.4mm, 11mm, 9mm),                  // heat sink
+        (50mm, 50mm, 35.4mm, 11mm, 10mm),                 // fan
+        (16mm, 17mm, 16mm, -38mm, -36.5mm),               // ethernet
+        (15mm, 17mm, 15mm, -18.5mm, -36.5mm),             // USB
+        (15mm, 17mm, 15mm, 0.5mm, -36.5mm),               // USB
+        (15mm, 17mm, 6mm, 20.5mm, -36.5mm),               // display
+        (10mm, 17mm, 8mm, 38mm, -36.5mm),                 // power
+        (5mm, 51mm, 7.5mm, 49.5mm, 6.5mm)                 // 40-pin header
+    ]),
+    mass = 176g, width = 104mm, height = 90mm, depth = 37mm, holes = orin_holes(), hole_r = 1.5mm,
+    power = power, v_min = 9V, v_max = 20V, tops = 67, estimated = "holes",
+    csi_pins = 22, csi_cable = 500mm, plugs = [92mm, 30mm, 16mm, 0mm, -60mm, 9.6mm],
+}
+
+fn all() = [raspberry_pi_zero_2w(), raspberry_pi_3(), raspberry_pi_4(), raspberry_pi_5(), jetson_nano(), jetson_orin_nano()]

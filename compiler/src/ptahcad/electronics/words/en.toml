@@ -1,0 +1,233 @@
+# Sentences of the electronics reports, in English. See ptahcad/electronics/words.py.
+
+[verdict]
+yes = "{board} can be ordered."
+no = "{board} must not be ordered yet: {count} problem(s) to solve."
+
+[step]
+circuit = "Schematic: {parts} parts, {nets} connections, {checks} rules of datasheets checked"
+placement = "Placement: {crossings} crossings before the tracks are drawn"
+routing = "Tracks: {left} connection(s) left to draw, {vias} vias"
+copper = "Copper: at most {volts:V} lost, the hottest point at {heat:C}"
+parts = "Parts: {found} of {wanted} found at the house"
+files = "Files for the house: read back and compared with the board"
+firmware = "Program of the microcontroller: {state}"
+price = "Price: about {lots}, {what}"
+
+[finding]
+no_simulation = "The circuit has no electrical model: voltages and currents were not checked."
+run_stopped = "The simulation of the accidents (swapped wires, short circuit…) stopped before its end, so they were not checked: {detail}."
+unread = "{count} rule(s) of datasheets could not be checked, for want of a simulated voltage: {pins}."
+unknown_part = "{part} ({value}): its datasheet was not read, nothing was checked on it."
+unplaced = "The current of {nets} was put on its connectors, for want of a pin in the simulation."
+volts_high = "{part}: its pin {pin} gets {volts:V}, more than the {high:V} it bears."
+volts_low = "{part}: its pin {pin} gets {volts:V}, less than the {low:V} it needs."
+volts_near = "{part}: its pin {pin} gets {volts:V}, {share:%} of what it bears ({high:V})."
+amps = "{part}: {amps:A} go through its pin {pin}, more than the {most:A} it carries."
+amps_near = "{part}: {amps:A} go through its pin {pin}, close to the {most:A} it carries."
+contact = "{part}: {amps:A} go through its contact {pin}, made for {most:A}."
+contact_near = "{part}: {amps:A} go through its contact {pin}, close to the {most:A} it is made for."
+watts = "{part} gives off {watts:W}, more than the {most:W} it bears."
+watts_near = "{part} gives off {watts:W}, close to the {most:W} it bears."
+bypass_missing = "{part}: no capacitor of {least:F} between {pin} and {ref}; the chip may stop or restart by itself."
+bypass_far = "{part}: {least:F} is asked within {within:mm} of each pin {pin}; the nearest capacitor that is enough is {closest:mm} away."
+near_far = "{part}: {other} is {far:mm} away from its pin {pin}; {most:mm} at most is asked."
+floating = "{part}: its pin {pin} is not tied to anything; its state would be random."
+pull_missing = "{part}: no resistor between {pin} and {ref}; {low:ohm} to {high:ohm} is asked."
+pull_value = "{part}: {ohms:ohm} between {pin} and {ref}; {low:ohm} to {high:ohm} is asked."
+listens = "{part}: what is on its pin {pin} may keep it from taking a new program from its cable; take another pin, or pull it up with a resistor."
+use_unconnected = "{part}: {function} is given to the pin {pin}, which is wired to nothing."
+use_unknown = "{part}: what the pin {pin} can do is not known; {function} was not checked."
+use_impossible = "{part}: the pin {pin} cannot be {function}; it can be {choice}."
+use_twice = "{part}: {function} is given to the pins {other} and {pin}."
+island = "{count} pad(s) touch no copper of their net: {pins}."
+drop = "The copper of {net} loses {volts:V} for {amps:A}; {most:V} at most would be better."
+board_warm = "At worst, if everything pushes for long, the board goes up to {heat:C}: leave it in the open air and do not touch it then."
+board_hot = "The board goes up to {heat:C}: too hot."
+junction_warm = "{part}: {heat:C} inside the chip for {watts:W}, {most:C} at most."
+junction_hot = "{part}: {heat:C} inside the chip for {watts:W}, more than {most:C}."
+pin_forgotten = "{count} pin(s) wired to nothing: {pins}."
+overlap = "{part} and {other} are on top of each other."
+unrouted = "{count} connection(s) could not be drawn."
+broken_rule = "Design rule broken {count} time(s): {rule}. {detail}"
+too_close = "{part} and {other} are {gap:mm} apart; the machines of {house} ask for {least:mm}."
+courtyard = "Parts close to each other, {gap:mm} at least between them, to check at assembly: {pairs}."
+name_lost = "The name of {part} found no room on the board."
+way_lost = "Nothing printed on the board tells which way round to plug {part}."
+solid_none = "The 3D view could not be made: {why}."
+name_short = "Names too long for the board, printed as their designator: {pairs}."
+small = "The board is {width:mm} × {height:mm}; {house} makes nothing under {least:mm}."
+large = "The board is {width:mm} × {height:mm}; {house} makes nothing over {most:mm}."
+small_assembly = "The board is {width:mm} × {height:mm}; {house} assembles nothing under {least:mm} alone: order it in a panel."
+thickness = "{house} assembles boards of {thinnest:mm} to {thickest:mm}; this one is {thick:mm}."
+two_sides = "Parts are on both sides: {house} asks for its complete assembly, dearer than the ordinary one."
+turn_unknown = "On the page of the order, look first at how {parts} are turned: nobody has said how {house} draws them."
+bottom_turns = "Parts under the board ({parts}): check how they are turned in the picture of the order."
+no_number = "{part} ({value}) has no part number: {house} will not put it on the board."
+hand_work = "To solder by hand: {parts}."
+stock_unread = "{count} part(s) not looked up yet in the stock of {house}: {numbers}."
+stock_none = "{part} ({number}): {house} has none left."
+stock_low = "{part} ({number}): only {stock} left at {house}."
+stock_old = "The stock was read on {date}: read it again before ordering."
+stock_package = "{part} ({number}): {house} has it in a {found} package, the board expects {due}."
+holes_thin = "{count} hole(s) under {least:mm}: {house} charges for them, and the price given here leaves them out."
+holes_many = "{count} holes, when the price covers {most}: {house} charges for the others."
+files_wrong = "The files of the house do not say what the board says: {detail}."
+program_none = "There is no program for the chip '{chip}'."
+program_line = "The program of the board does not understand the line '{line}': {why}."
+program_far = "The program uses the connection {net}, which reaches no useful pin of {part}."
+program_large = "The board says too much to its program: {size} bytes, for {room} at most."
+program_twice = "The program gives two roles to the connection {net}: {for}."
+program_idle = "{count} connection(s) reach the microcontroller, and its program does nothing with them: {nets}."
+trial_failed = "The program must {what}, and the trial on the simulated chip shows something else: {seen}."
+
+[firmware]
+tried = "tried on a simulated chip, {count} checks passed"
+failed = "tried on a simulated chip, {wrong} check(s) missed out of {count}"
+untried = "written, not tried"
+unread = "not tried, it does not fit the board"
+
+[tried]
+runs = "run to the end"
+name = "tell the computer the name of the board"
+understood = "understand what the board tells it"
+supply = "measure {on} right even when its own supply changes"
+text = "understand all that the board tells it"
+quiet = "leave the servos without power as long as nothing is asked"
+reports = "give news of the board on time"
+measures = "measure {on} right"
+hears = "hear the sensor {on}"
+feels = "feel the moves of the robot ({on})"
+memory = "keep some memory free"
+power = "give the power before the orders"
+"one by one" = "start the servos one after the other"
+"on time" = "bring the servos to their angle on time"
+moves = "bring {on} to the angle that is asked"
+"nowhere else" = "send nothing anywhere but to the plugs of the servos"
+limits = "stop the servos at the angles that they may reach"
+stops = "cut the power for {on}"
+"starts again" = "start again after {on}, once told to"
+noise = "ignore a broken message"
+trims = "keep the trim of {on} after a new start"
+loader = "take a new program"
+stays = "hold still when the computer says nothing"
+"let go" = "let the servos go after a long silence"
+hangs = "cut the power if the program hangs"
+speaks = "speak to a device plugged into {on}"
+nobody = "say when nobody answers on {on}"
+frees = "go on while a device holds the wires of {on}, then take them back"
+
+[price]
+lot = "{total} for {boards} boards"
+sent = "with the post to {country} and the taxes"
+there = "at the house, without post or taxes"
+boards = "{boards} boards"
+parts = "Parts"
+bare = "Bare boards, {finish} finish"
+assembly = "Laying the parts"
+shipping = "Post, {carrier}, {days} days at most"
+customs = "Customs duties"
+taxes = "VAT"
+total = "**Total, at the house**"
+total_sent = "**Total, brought to {country}**"
+each = "For each board"
+over = "\nThe order is worth too much for the simple customs duties: they come on top of this total, with the fees of the carrier."
+
+[guide]
+file = "ORDER.md"
+page = """
+# Ordering the board {board}
+
+**{verdict}**
+
+{checks}
+{solve}{look}{cost}{apart}## The files
+
+{view}- `{gerbers}`: the board itself, to give as it is.
+- `{bom}`: the list of the parts.
+- `{cpl}`: where each part goes.
+- `{kicad}`: the same board, to open with KiCad if somebody wants to look closer.
+- `{top}`: the board as it comes, with the printed names: what to plug where.
+- `images/`: the same from below, and one picture for each layer of copper.
+{program}
+{house}
+## When the board comes
+
+1. Look at it next to `{top}`: no part missing, none askew.
+{hand}{start}"""
+view = """- `{view}`: the board in 3D, to open in a browser: turn it, see its tracks, read the name of each part.
+"""
+program = """- `{file}`: the program of the board, {state}.
+- `{tool}`: what a Raspberry Pi, a Jetson or any computer needs to talk to it.
+"""
+talk = """4. Talk to it: install `python3-serial` (`sudo apt install python3-serial`), then run `python3 {tool}`, which shows what the board measures.{move}{scan} The top of the file says how to use it in a program.
+"""
+move = " `python3 {tool} {example}` sends a servo to 30 degrees."
+scan = " A screen, a distance sensor or another I2C module goes into {plugs}: `python3 {tool} --scan` finds it, and the Python programs already published for it work as they are."
+solve = """
+
+## To solve first
+
+{lines}
+"""
+look = """
+
+## To know
+
+{lines}
+"""
+cost = """
+
+## The price
+
+{table}
+
+From the published prices. The one that the page shows before anything is paid is the only one that counts.
+"""
+hand = """   Solder by hand what the house does not lay: {parts}.
+"""
+apart = """
+
+## To buy besides
+
+{lines}
+"""
+
+# The first start, by the way that the program goes into the chip.
+[guide.start]
+none = """
+2. Plug nothing into it but its computer cable the first time. A light must go on, and nothing must get hot.
+3. Put its program on it, then plug in the rest, one cable at a time.
+"""
+uf2 = """
+2. Put its program on it, with nothing else plugged in: hold the button of the microcontroller, plug its cable into the computer, then let go. A drive appears, like a USB stick: drop `{file}` on it. The drive goes away, the program is in place.
+3. A light must then go on or blink, and nothing must get hot. Plug in the rest, one cable at a time.
+"""
+bin = """
+2. Put its program on it, with nothing else plugged in: hold the BOOT button of the board, plug its cable into the computer, then let go. Then run `dfu-util -a 0 -s {address:#010x}:leave -D {file}`.
+3. A light must then go on or blink, and nothing must get hot. Plug in the rest, one cable at a time.
+"""
+
+[guide.JLCPCB]
+page = """
+## Ordering at JLCPCB
+
+Prices are shown before anything is paid. The words in quotes are those of the page.
+
+1. Open <https://cart.jlcpcb.com/quote> and drop `{gerbers}` on "Add gerber file". The page reads the size: {width:mm} × {height:mm}, {layers} layers.
+2. Leave everything as it is, except: "PCB Thickness" {thickness:mm}; "Min via hole size/diameter" {via}; "Surface Finish" {finish}; "Confirm Production file" Yes.
+3. Turn on "PCB Assembly": "PCBA Type" {service}; "Assembly Side" {side}; "PCBA Qty" {fewest} is enough for a first try; "Confirm Parts Placement" Yes.
+4. Press "Next", then give `{bom}` and `{cpl}`.
+5. Every line of the list must have a part found. About {parts} of parts for {boards} boards, before the fees of the house.
+6. The next page shows the parts on the board: compare with `{top}`. The small dot of a chip must be on its pin 1. In doubt, ask Claude with a picture of the screen.
+7. The order is paid only there, by you.
+"""
+
+# The board in three dimensions.
+[view]
+size = "{width:mm} × {height:mm}, {layers} layers, {parts} parts"
+wait = "The board is coming…"
+lost = "The 3D view could not open. It needs the network and a recent browser."
+top = "Top"
+bottom = "Bottom"
+parts = "Parts"

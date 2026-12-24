@@ -1,0 +1,175 @@
+// Catalogue of servos: one pure function per model, returning a record.
+//
+// Frame: the body stands on z = 0, X along its length with the output shaft
+// near +X, the shaft along +Z.
+//   body          Solid
+//   mass          catalogue mass
+//   length, width of the body, shaft_x: shaft axis from the middle of the body
+//   mount         "ears": screwed on a plate under its ears, at seat_z
+//                 "face": screwed on a plate over its output side, at seat_z
+//   span          tip to tip of the ears (or the length of the body)
+//   screws        (x, y) of the screws; screw_r: hole to leave in the plate
+//   hub_r         radius to leave free around the shaft ("face")
+//   face_z        output face, which carries the child; tail: plugs and idle horn below z = 0
+//   top           top of the case with its gearbox, under the output spline (small cases)
+//   pad_r         radius of the child's pad; pad_screws: (x, y) around the shaft
+//   stall         stall torque at v_rated; speed: no-load speed
+//   contacts      of its plug, in order; chained: it passes them on to the next servo (a bus)
+//   v_min, v_max  supply; i_stall, i_idle: currents at v_rated (idle = no load, turning)
+// Sources are given with each model. "estimated" says what to check on the part.
+
+fn kgcm() -> Torque = 98.0665mNm         // 1 kgf.cm
+
+fn small_body(length: Length, width: Length, height: Length, span: Length, seat: Length,
+              shaft_x: Length, face: Length, hole_x: Length) -> Solid = difference(
+    union(
+        translate(box(length, width, height), (0mm, 0mm, height / 2)),
+        translate(box(span, width, 2.5mm), (0mm, 0mm, seat + 1.25mm)),
+        translate(cylinder(width / 2, 4mm), (shaft_x, 0mm, height + 2mm)),              // gearbox
+        translate(box(3.5mm, 5mm, 4mm), (shaft_x - 6.65mm, 0mm, height + 2mm)),
+        translate(cylinder(2.5mm, 4mm), (shaft_x - 8.4mm, 0mm, height + 2mm)),
+        translate(cylinder(2.3mm, face - height - 4mm), (shaft_x, 0mm, (face + height + 4mm) / 2))
+    ),
+    [translate(cylinder(1mm, 4mm), (s * hole_x, 0mm, seat + 1.25mm)) for s in [-1, 1]]
+)
+
+// TowerPro SG90. Sizes: servo of the first ptahcad (examples/servo). Torque:
+// TowerPro, 1.8 kgf.cm at 4.8 V. Stall current: 360 mA measured at 5 V
+// (protosupplies.com); other sellers quote up to 650 mA.
+fn sg90() = {
+    name = "SG90", body = small_body(22.5mm, 11.8mm, 22.7mm, 31.9mm, 15.9mm, 5.35mm, 29.9mm, 13.65mm),
+    mass = 9g, length = 22.5mm, width = 11.8mm, span = 31.9mm, shaft_x = 5.35mm,
+    mount = "ears", seat_z = 15.9mm, screws = [(-13.65mm, 0mm), (13.65mm, 0mm)], screw_r = 0.8mm,
+    hub_r = 5.9mm, face_z = 29.9mm, top = 26.7mm, tail = 0mm, pad_r = 8mm, pad_screws = [(0mm, 0mm)], pad_screw_r = 1.1mm,
+    stall = 1.8 * kgcm(), speed = 60deg / 0.1s, v_min = 4.8V, v_max = 6V, v_rated = 6V,
+    contacts = ["GND", "V", "PWM"], chained = false,
+    i_stall = 360mA, i_idle = 100mA, estimated = "stall current",
+}
+
+// TowerPro SG92R, carbon-fibre (POM) gears: the SG90's case and 9 g, 2.5 kgf.cm at
+// 4.8 V, 0.1 s / 60 deg (jsumo.com, kiwi-electronics.com: 5.22 EUR by ten, the price
+// of the SG90 at soldered.com, 5.23 EUR). Stall current: 650 mA measured at 5 V, and 100 to
+// 300 mA while it moves (protosupplies.com). Estimated: ears, torque at 6 V.
+fn sg92r() = {
+    name = "SG92R", body = small_body(23mm, 12.2mm, 22.7mm, 32.1mm, 15.9mm, 5.35mm, 29.9mm, 13.65mm),
+    mass = 9g, length = 23mm, width = 12.2mm, span = 32.1mm, shaft_x = 5.35mm,
+    mount = "ears", seat_z = 15.9mm, screws = [(-13.65mm, 0mm), (13.65mm, 0mm)], screw_r = 0.8mm,
+    hub_r = 6.1mm, face_z = 29.9mm, top = 26.7mm, tail = 0mm, pad_r = 8mm, pad_screws = [(0mm, 0mm)], pad_screw_r = 1.1mm,
+    stall = 2.5 * kgcm(), speed = 60deg / 0.1s, v_min = 4.8V, v_max = 6V, v_rated = 4.8V,
+    contacts = ["GND", "V", "PWM"], chained = false,
+    i_stall = 650mA, i_idle = 100mA, estimated = "ears",
+}
+
+// TowerPro MG90S, metal gears: 13.4 g, 2.2 kgf.cm at 6 V (components101.com).
+// Case of the SG90 class; estimated: ears (SG90's), stall current.
+fn mg90s() = {
+    name = "MG90S", body = small_body(22.8mm, 12.2mm, 22.7mm, 32.1mm, 15.9mm, 5.35mm, 29.9mm, 13.65mm),
+    mass = 13.4g, length = 22.8mm, width = 12.2mm, span = 32.1mm, shaft_x = 5.35mm,
+    mount = "ears", seat_z = 15.9mm, screws = [(-13.65mm, 0mm), (13.65mm, 0mm)], screw_r = 0.8mm,
+    hub_r = 6.1mm, face_z = 29.9mm, top = 26.7mm, tail = 0mm, pad_r = 8mm, pad_screws = [(0mm, 0mm)], pad_screw_r = 1.1mm,
+    stall = 2.2 * kgcm(), speed = 60deg / 0.1s, v_min = 4.8V, v_max = 6V, v_rated = 6V,
+    contacts = ["GND", "V", "PWM"], chained = false,
+    i_stall = 700mA, i_idle = 120mA, estimated = "ears, stall current",
+}
+
+// Feetech STS3032, serial bus with position feedback: 20 g, 23.2 x 12.1 x 28.5
+// mm, 4.5 kgf.cm and 1.2 A at 6 V, 0.09 s / 60 deg (aifitlab.com). Estimated:
+// ears and shaft position (SG90's).
+fn sts3032() = {
+    name = "STS3032", body = small_body(23.2mm, 12.1mm, 22.7mm, 32.5mm, 15.9mm, 5.55mm, 29.9mm, 13.9mm),
+    mass = 20g, length = 23.2mm, width = 12.1mm, span = 32.5mm, shaft_x = 5.55mm,
+    mount = "ears", seat_z = 15.9mm, screws = [(-13.9mm, 0mm), (13.9mm, 0mm)], screw_r = 0.8mm,
+    hub_r = 6.05mm, face_z = 29.9mm, top = 26.7mm, tail = 0mm, pad_r = 8mm, pad_screws = [(0mm, 0mm)], pad_screw_r = 1.1mm,
+    stall = 4.5 * kgcm(), speed = 60deg / 0.09s, v_min = 4.8V, v_max = 6V, v_rated = 6V,
+    contacts = ["GND", "V", "DATA"], chained = true,
+    i_stall = 1.2A, i_idle = 150mA, estimated = "ears, shaft position",
+}
+
+// TowerPro MG996R: 55 g, 11 kgf.cm at 6 V, 0.15 s / 60 deg (datasheet), 2.5 A.
+// Sizes of the studio's library; slotted ears, screws 49.5 x 10 mm apart.
+fn mg996r_body() -> Solid {
+    let slot = union(cylinder(2.25mm, 4mm), translate(box(4mm, 2mm, 4mm), (2mm, 0mm, 0mm)))
+    return union(
+        translate(box(40.7mm, 19.7mm, 36.9mm), (0mm, 0mm, 18.45mm)),
+        translate(difference(box(54mm, 17.7mm, 2.5mm), concat(
+            [translate(rotate(slot, 180deg), (-24.75mm, s * 5mm, 0mm)) for s in [-1, 1]],
+            [translate(slot, (24.75mm, s * 5mm, 0mm)) for s in [-1, 1]])), (0mm, 0mm, 29.75mm)),
+        translate(cylinder(6.5mm, 6mm), (10.35mm, 0mm, 39.9mm)),
+        translate(cylinder(2.9mm, 4mm), (10.35mm, 0mm, 44.9mm))
+    )
+}
+fn mg996r() = {
+    name = "MG996R", body = mg996r_body(), mass = 55g,
+    length = 40.7mm, width = 19.7mm, span = 54mm, shaft_x = 10.35mm,
+    mount = "ears", seat_z = 28.5mm,
+    screws = [(-24.75mm, -5mm), (-24.75mm, 5mm), (24.75mm, -5mm), (24.75mm, 5mm)], screw_r = 1.6mm,
+    hub_r = 6.5mm, face_z = 46.9mm, top = 42.9mm, tail = 0mm, pad_r = 11mm, pad_screws = [(0mm, 0mm)], pad_screw_r = 1.6mm,
+    stall = 11 * kgcm(), speed = 60deg / 0.15s, v_min = 4.8V, v_max = 6.6V, v_rated = 6.6V,
+    contacts = ["GND", "V", "PWM"], chained = false,
+    i_stall = 2.5A, i_idle = 250mA, estimated = "idle current",
+}
+// What a hobby servo driven by pulses has and a bus servo has not. MG995, MG996R:
+//   ear           thickness of the ears, above seat_z
+//   pulse_min, pulse_max, travel   command pulses at the two ends, and the angle between them
+//   dead_band     change of pulse below which it does not move
+fn mg996r_pulses() = {
+    ear = 2.5mm, pulse_min = 500us, pulse_max = 2500us, travel = 180deg, dead_band = 5us,
+    estimated = "pulse_min, pulse_max, travel",
+}
+
+// Round aluminium horn for the 25-tooth shaft of the MG995, MG996R and DS3218: 20 mm across,
+// 4.5 mm high of which a hub of 9 x 2 mm, four M3 holes 14 mm apart (evelta.com). Frame: hub on
+// z = 0, the child is screwed on z = `height`. `above`: that face above the servo's face_z.
+// Estimated: mass, above.
+fn horn_25t() = {
+    name = "Palonnier rond 25 dents",
+    body = difference(union(translate(cylinder(4.5mm, 2.5mm), (0mm, 0mm, 1.25mm)), translate(cylinder(10mm, 2.5mm), (0mm, 0mm, 3.25mm))),
+                      concat([translate(cylinder(2.95mm, 4mm), (0mm, 0mm, 1.7mm)), cylinder(1.6mm, 20mm)],
+                             [translate(cylinder(1.5mm, 20mm), (p[0], p[1], 0mm)) for p in horn_25t_screws()])),
+    mass = 4g, outer = 20mm, height = 4.5mm, above = 0.8mm, screws = horn_25t_screws(),
+    estimated = "mass, above",
+}
+fn horn_25t_screws() -> List[(Length, Length)] = [(7mm, 0mm), (0mm, 7mm), (-7mm, 0mm), (0mm, -7mm)]
+
+// Feetech STS3215 (7.4 V), serial bus with position feedback, the servo of the
+// Open Duck Mini: 55 g, 45.2 x 24.7 x 35 mm, 19.5 kgf.cm and 2.5 A at 7.4 V,
+// 0.192 s / 60 deg (Waveshare, Feetech datasheet). Case screws and horns read
+// from STS3215_03a.step of TheRobotStudio/SO-ARM100 (Apache-2.0).
+fn sts3215_body() -> Solid = difference(
+    union(
+        translate(box(45.2mm, 24.7mm, 31.8mm), (0mm, 0mm, 15.9mm)),
+        translate(cylinder(10mm, 4.3mm), (12.5mm, 0mm, 33.95mm)),                  // horn
+        translate(cylinder(10mm, 2.1mm), (12.5mm, 0mm, -1.05mm)),                  // idle horn
+        translate(box(3mm, 18mm, 3.5mm), (-1.55mm, 0mm, -1.75mm))                  // plugs
+    ),
+    [translate(cylinder(0.75mm, 3mm), (p[0], p[1], 31.8mm)) for p in sts3215_screws()]
+)
+fn sts3215_screws() -> List[(Length, Length)] =
+    [(-16.5mm, -10.25mm), (-16.5mm, 10.25mm), (4.2mm, -10.25mm), (4.2mm, 10.25mm)]
+fn sts3215() = {
+    name = "STS3215", body = sts3215_body(), mass = 55g,
+    length = 45.2mm, width = 24.7mm, span = 45.2mm, shaft_x = 12.5mm,
+    mount = "face", seat_z = 31.8mm, screws = sts3215_screws(), screw_r = 1.1mm,
+    hub_r = 10mm, face_z = 36.1mm, top = 31.8mm, tail = 3.5mm, pad_r = 10.5mm,
+    pad_screws = [(-4.95mm, -4.95mm), (4.95mm, -4.95mm), (-4.95mm, 4.95mm), (4.95mm, 4.95mm)],
+    pad_screw_r = 1.35mm,
+    stall = 19.5 * kgcm(), speed = 60deg / 0.192s, v_min = 6V, v_max = 7.4V, v_rated = 7.4V,
+    contacts = ["GND", "V", "DATA"], chained = true,
+    i_stall = 2.5A, i_idle = 150mA, estimated = "",
+}
+// The 12 V version, same case and gears (Waveshare ST3215): 30 kgf.cm, 2.7 A and
+// 0.222 s / 60 deg at 12 V, supply of 6 to 12.6 V: straight from a 3S battery.
+fn sts3215_12v() = {
+    name = "STS3215 12 V", body = sts3215_body(), mass = 55g,
+    length = 45.2mm, width = 24.7mm, span = 45.2mm, shaft_x = 12.5mm,
+    mount = "face", seat_z = 31.8mm, screws = sts3215_screws(), screw_r = 1.1mm,
+    hub_r = 10mm, face_z = 36.1mm, top = 31.8mm, tail = 3.5mm, pad_r = 10.5mm,
+    pad_screws = [(-4.95mm, -4.95mm), (4.95mm, -4.95mm), (-4.95mm, 4.95mm), (4.95mm, 4.95mm)],
+    pad_screw_r = 1.35mm,
+    stall = 30 * kgcm(), speed = 60deg / 0.222s, v_min = 6V, v_max = 12.6V, v_rated = 12V,
+    contacts = ["GND", "V", "DATA"], chained = true,
+    i_stall = 2.7A, i_idle = 200mA, estimated = "",
+}
+
+// From the lightest to the strongest.
+fn all() = [sg90(), sg92r(), mg90s(), sts3032(), mg996r(), sts3215(), sts3215_12v()]

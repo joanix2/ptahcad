@@ -1,0 +1,107 @@
+// Catalogue of ready-made electronic modules: motor controllers, converters,
+// lights and switches. Boards lie on z = 0, centred, components up.
+
+import catalog.computers
+
+// BIGTREETECH SKR Pico V1.0: RP2040, four TMC2209 stepper outputs, 12 or 24 V, same
+// 85 x 56 mm outline and holes as a Raspberry Pi. Outline, connectors (4 mm out of the
+// board on three sides) and pins: drawings SIZE, PIN and SCH of github.com/bigtreetech/SKR-Pico.
+// Motors along +Y, USB and 12 V on +X. Its 5 V regulator (TPS5450, 5 A) feeds the RGB port.
+// Fan advised above 0.8 A per motor. Estimated: mass, depth, own consumption.
+fn skr_pico() = {
+    name = "BTT SKR Pico V1.0",
+    body = computers.flat_board(85mm, 56mm, 1.6mm, computers.pi_holes(), 1.35mm,
+        [(50mm, 22mm, 12mm, -8mm, 5mm),
+         (52.2mm, 7.4mm, 7mm, -10mm, 28.3mm), (12.9mm, 7.4mm, 7mm, 28.5mm, 28.3mm),    // motors
+         (50.3mm, 7.4mm, 7mm, -10mm, -28.4mm),                                         // switches
+         (7.6mm, 42.6mm, 7mm, -42.8mm, 0mm),                                           // 5 V, fans
+         (7.6mm, 32.7mm, 12mm, 38.2mm, -11.7mm), (7.4mm, 9mm, 3.3mm, 39.7mm, 20.6mm)]),  // 12 V, USB
+    mass = 60g, width = 85mm, height = 56mm, depth = 13.6mm, holes = computers.pi_holes(),
+    hole_r = 1.35mm, motors = 4, motor_current = 0.8A, v_min = 12V, v_max = 24V, power = 1.5W,
+    estimated = "mass, depth, power",
+}
+
+// Step-down converter to 5 V, 5 A. The size varies between models: all estimated.
+// Arduino Uno R3: 68.6 x 53.4 mm, holes of 3.2 mm on the inch grid of the board. USB plug on
+// -X, 6 mm out of the board. 5 V logic; fed by its USB cable. Estimated: mass, depth, power.
+fn uno_holes() = [(-20.3mm, -24.2mm), (-19mm, 24.1mm), (31.8mm, -19.1mm), (31.8mm, 8.9mm)]
+fn arduino_uno() = {
+    name = "Arduino Uno R3",
+    body = computers.flat_board(68.6mm, 53.4mm, 1.6mm, uno_holes(), 1.6mm,
+        [(16mm, 12mm, 11mm, -32.3mm, 11.5mm), (14mm, 9mm, 11mm, -29mm, -19mm), (46mm, 2.5mm, 8.5mm, 8mm, 24.1mm),
+         (36mm, 2.5mm, 8.5mm, 10.5mm, -24.2mm), (30mm, 10mm, 5mm, 10mm, -5mm)]),
+    mass = 25g, width = 68.6mm, height = 53.4mm, depth = 12.6mm, holes = uno_holes(), hole_r = 1.6mm,
+    v = 5V, power = 0.3W, estimated = "mass, depth, power",
+}
+
+// Arduino Nano: 45 x 18 mm, four holes of 1.7 mm (M1.6), 40.6 x 15.2 mm apart, its pin headers on
+// the back. USB plug on -X. Same pin names as the Uno. Estimated: mass, depth, power.
+fn nano_holes() = [(-20.32mm, -7.62mm), (20.32mm, -7.62mm), (-20.32mm, 7.62mm), (20.32mm, 7.62mm)]
+fn arduino_nano() = {
+    name = "Arduino Nano",
+    body = computers.flat_board(45mm, 18mm, 1.6mm, nano_holes(), 0.8mm, [(9mm, 8mm, 4mm, -19.5mm, 0mm), (9mm, 9mm, 1.5mm, 2mm, 0mm)]),
+    mass = 7g, width = 45mm, height = 18mm, depth = 5.6mm, holes = nano_holes(), hole_r = 0.8mm,
+    v = 5V, power = 0.3W, estimated = "mass, depth, power",
+}
+
+// Driver board of the 28BYJ-48: 35.3 x 31.4 mm, holes of 3 mm, 30.3 x 26.4 mm apart (they
+// vary by a millimetre between makers). Estimated: mass.
+fn uln2003_holes() = [(-15.15mm, -13.2mm), (15.15mm, -13.2mm), (-15.15mm, 13.2mm), (15.15mm, 13.2mm)]
+fn uln2003() = {
+    name = "Module ULN2003",
+    body = computers.flat_board(35.3mm, 31.4mm, 1.6mm, uln2003_holes(), 1.5mm,
+        [(20mm, 8mm, 5mm, 0mm, 2mm), (15mm, 6mm, 7.5mm, 0mm, -8mm), (12mm, 2.5mm, 8.7mm, 0mm, 9.5mm)]),
+    mass = 8g, width = 35.3mm, height = 31.4mm, depth = 10.3mm, holes = uln2003_holes(),
+    hole_r = 1.5mm, v_min = 5V, v_max = 12V, channel_current = 0.5A, v_in = 2.7V, estimated = "mass",
+}
+
+// Red laser module, a dot: brass tube of 6 mm, 5 V, 650 nm, sold as 5 mW (class 3R, more than an
+// eye stands). Estimated: length, current, mass.
+// A small load switched to ground by a pin: an NPN transistor (BC337 or 2N2222) and the resistor of
+// its base, soldered on a scrap of perforated board. Of the two, the worst figures: 0.5 A at most,
+// gain 75, 0.7 V on the base. `size`: with its solder joints. Estimated: size, mass.
+fn npn_switch(resistor: Resistance = 1000ohm) = {
+    name = "Transistor NPN et sa résistance", body = translate(box(20mm, 15mm, 8mm), (0mm, 0mm, 4mm)),
+    mass = 2g, width = 20mm, height = 15mm, depth = 8mm,
+    resistor = resistor, v_be = 0.7V, gain = 75, i_max = 0.5A, estimated = "size, mass",
+}
+fn laser_6mm() = {
+    name = "Laser rouge 6 mm 5 V", body = translate(rotate(cylinder(3mm, 10.5mm), 90deg, Y), (0mm, 0mm, 3mm)),
+    mass = 2g, outer = 6mm, length = 10.5mm, v = 5V, current = 40mA, estimated = "length, current, mass",
+}
+
+// HX711 amplifier of a load cell: 34 x 21 mm board, 2.6 to 5.5 V, 10 measures a second. Supplied
+// at 3.3 V, so is its output: a Raspberry Pi reads it directly. Estimated: size, mass.
+fn hx711() = {
+    name = "Amplificateur HX711", body = translate(box(34mm, 21mm, 4mm), (0mm, 0mm, 2mm)),
+    mass = 3g, width = 34mm, height = 21mm, depth = 4mm, v_min = 2.7V, v_max = 5.5V, estimated = "size, mass",
+}
+
+fn buck_5v_5a() = {
+    name = "Convertisseur 12 V vers 5 V 5 A",
+    body = translate(box(60mm, 35mm, 18mm), (0mm, 0mm, 9mm)),
+    mass = 40g, width = 60mm, height = 35mm, depth = 18mm, v_out = 5V, current = 5A,
+    efficiency = 0.85, estimated = "body, mass, efficiency",
+}
+
+// Ring of 16 WS2812B LEDs: 69 x 54 x 3.3 mm (tinytronics.nl), other makers 68 x 44 mm.
+// 60 mA per LED at full white. Estimated: mass.
+fn led_ring_16() = {
+    name = "Anneau de 16 LED WS2812B",
+    body = translate(difference(cylinder(34.5mm, 3.3mm), cylinder(27mm, 5mm)), (0mm, 0mm, 1.65mm)),
+    mass = 8g, leds = 16, outer = 69mm, inner = 54mm, depth = 3.3mm, v = 5V, current = 0.96A,
+    estimated = "mass",
+}
+
+// Subminiature lever switch, 20 x 10 x 6.4 mm, two 2.2 mm holes 9.5 mm apart, on
+// its large face at z = 0, lever along +Y, drawn pressed. Estimated: mass and the lever.
+fn lever_switch() = {
+    name = "Microrupteur à levier",
+    body = union(
+        difference(translate(box(20mm, 10mm, 6.4mm), (0mm, 0mm, 3.2mm)),
+                   [translate(cylinder(1.1mm, 20mm), (x, -2mm, 3.2mm)) for x in [-4.75mm, 4.75mm]]),
+        translate(box(17mm, 0.5mm, 4mm), (0mm, 6mm, 3.2mm)),
+        translate(box(1mm, 1.5mm, 2mm), (-3mm, 5.5mm, 3.2mm))
+    ),
+    mass = 2g, hole_x = 4.75mm, hole_y = -2mm, depth = 6.4mm, lever = 6.25mm, estimated = "mass, lever",
+}

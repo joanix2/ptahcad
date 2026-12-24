@@ -1,0 +1,14 @@
+// @label Raspberry Pi Zero 2 W
+// @category Électronique
+// @source Plan mécanique Raspberry Pi : 65 × 30 mm, trous à 58 × 23 mm d'entraxe
+// @note Connecteurs résumés par leur encombrement.
+import catalog.computers
+
+let rpi0_data = computers.raspberry_pi_zero_2w()
+let rpi0_envelope = rpi0_data.body
+
+component raspberry_pi_zero_2w {
+    material = lumped(rpi0_data.mass)
+    geometry = rpi0_envelope
+    interface rpi0_mount = mount(axis = (0, 0, -1))
+}

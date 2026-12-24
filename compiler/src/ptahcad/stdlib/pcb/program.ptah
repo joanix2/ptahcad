@@ -1,0 +1,109 @@
+// What a board tells the program of its chip, for its `program` field (ADR-035). PtahCAD
+// carries one program for each kind of chip, the same for every board: a board only says what
+// is wired to its chip, one line for each thing, made by the functions below. `ptahcad
+// firmware` writes the file that goes into the chip, and `ptahcad order` first tries it on a
+// simulated chip.
+//
+// Nets are given by their names: the compiler finds the pin of the chip on each of them, what
+// this pin does (`uses`) and the number that selects it (`can`, in pcb.datasheet). A line
+// comes after those that it names: a chain before its servos, a measure before its limits.
+
+fn program(chip, lines) = {chip = chip, lines = lines}
+
+// ---- chips --------------------------------------------------------------------------------------
+//   carried      the program that PtahCAD carries for this chip
+//   start        the first address of its memory
+//   text, room   bytes from there to the text of the board, and the longest text
+//   file         "uf2" for a drive where the file is dropped, "bin" for the loader of the chip
+//   family       the mark of the chip in a uf2 file
+
+// A Raspberry Pi Pico; `device` is the name that its two sockets share. Its button held while
+// the cable is plugged, it shows itself as a drive.
+fn pico(device: Text) = {
+    device = device, carried = "rp2040", start = 268435456, text = 2088960, room = 4096,
+    file = "uf2", family = 3834380118,
+}
+// An STM32F072: the loader that it holds since its birth takes the file through its USB.
+fn stm32f072(device: Text) = {
+    device = device, carried = "stm32f072", start = 134217728, text = 59392, room = 4096,
+    file = "bin", family = 0,
+}
+
+// ---- where a net meets the chip ---------------------------------------------------------------------
+fn on(net: Text) = {net = net, shared = "", piece = "", order = [""]}
+// Behind a part that many nets share: `shared` is the name of the chain or of the switch,
+// `piece` the part that has its pins, and `order` these pins, from the first place on.
+fn behind(shared: Text, piece: Text, order: List[Text], net: Text) =
+    {net = net, shared = shared, piece = piece, order = order}
+
+// `hears`: it only listens to its nets, and other lines may use them too.
+fn line(kind: Text, words: List[Text], nets: List[Text], values: List[Scalar], at = on(""),
+        hears: Bool = false) = {
+    kind = kind, words = if at.shared == "" then words else concat(words, [at.shared]), nets = nets,
+    values = values, at = at, hears = hears,
+}
+
+// ---- servos ----------------------------------------------------------------------------------------
+// A servo told by the length of a pulse: the pulses at the two ends of its travel, sent again
+// `every` 20 ms.
+fn hobby(low: Time = 500us, high: Time = 2500us, travel: Angle = 180deg, every: Time = 20ms) =
+    {low = low, high = high, travel = travel, every = every}
+// The servos of a `group` stop together. A servo never leaves its angles, nor goes faster.
+fn servo(name: Text, group: Text, at, by = hobby(), lowest: Angle = -90deg, highest: Angle = 90deg,
+         fastest = 400deg/1s) =
+    line("pulses", [name, group], [], [by.low / 1us, by.high / 1us, by.travel / 1deg, by.every / 1ms,
+                                       lowest / 1deg, highest / 1deg, fastest / (1deg/1s)], at)
+// Shift registers one behind the other, told by three nets: their outputs carry servos.
+fn chain(name: Text, data: Text, clock: Text, latch: Text, outputs: Scalar) =
+    line("chain", [name], [data, clock, latch], [outputs])
+// A bus of servos that answer, and one of them: `turn` is -1 when it turns the other way,
+// `zero` what it reads where the joint is at zero.
+fn bus(name: Text, tx: Text, rx: Text, direction: Text, speed: Scalar = 1000000) =
+    line("bus", [name], [tx, rx, direction], [speed])
+fn bus_servo(name: Text, group: Text, bus: Text, id: Scalar, turn: Scalar = 1, zero: Angle = 0deg,
+             lowest: Angle = -90deg, highest: Angle = 90deg, fastest = 400deg/1s) =
+    line("servo", [name, group, bus], [], [id, turn, zero / 1deg, lowest / 1deg, highest / 1deg,
+                                           fastest / (1deg/1s)])
+// The net that gives their power to groups of servos, and the time that it takes to come.
+fn enable(groups: List[Text], net: Text, rise: Time = 10ms) = line("enable", groups, [net], [rise / 1ms])
+
+// ---- what the board measures and hears -----------------------------------------------------------------
+// A voltage: `scale` units for each volt on the pin, `offset` with nothing there.
+fn measure(name: Text, unit: Text, at, scale: Scalar = 1, offset: Scalar = 0) =
+    line("measure", [name, unit], [], [scale, offset], at, hears = true)
+// A switch that brings one of several voltages to `net`; `select` says which one, lowest bit first.
+fn mux(name: Text, net: Text, select: List[Text]) = line("mux", [name], concat([net], select), [])
+// A sensor that says yes or no. `alone`: what is read without it, 1 yes, -1 no, 0 anything.
+fn input(name: Text, net: Text, alone: Scalar = 1) = line("input", [name], [net], [alone], hears = true)
+// A motion sensor of the LSM6DS3 family. `axes`: the front, the left and the top of the robot,
+// each as a direction of the sensor.
+fn motion(select: Text, clock: Text, out: Text, input: Text,
+          axes: List[List[Scalar]] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) =
+    line("imu", [], [select, clock, out, input], flatten(axes))
+
+// ---- what is plugged in ----------------------------------------------------------------------------------
+// A plug for devices on two wires (I2C), such as a screen or a distance sensor: the computer
+// speaks to them through the board. All of them follow 100 kHz, many of them 400 kHz.
+fn i2c(name: Text, data: Text, clock: Text, speed: Frequency = 100kHz) =
+    line("i2c", [name], [data, clock], [speed / 1Hz])
+
+// ---- what stops it -----------------------------------------------------------------------------------
+// `who` stops: a group, "all" or "nobody". `blind`: only looked at once its servos have had
+// power for this long; -1ms, always.
+// A measure that leaves its limits for `after`.
+fn limits(name: Text, who: Text, measure: Text, lowest: Scalar, highest: Scalar, after: Time,
+          blind: Time = -1ms) =
+    line("guard", [name, who, measure], [], [lowest, highest, after / 1ms, blind / 1ms])
+// A net that says that something is wrong; `well`: its level when all is well.
+fn fault(name: Text, who: Text, net: Text, well: Scalar = 1, blind: Time = 20ms) =
+    line("fault", [name, who], [net], [well, blind / 1ms], hears = true)
+// A computer that says nothing: for `silence` nothing changes, then the servos stay where they
+// are, and after `release` they are free. `stagger`: between the starts of two servos.
+// `report`: between two words of the board.
+fn times(silence: Time = 200ms, release: Time = 10s, stagger: Time = 50ms, report: Time = 10ms) =
+    line("times", [], [], [silence / 1ms, release / 1ms, stagger / 1ms, report / 1ms])
+
+// ---- what the computer drives, what a person sees ------------------------------------------------------
+fn switch(name: Text, net: Text, at_start: Scalar = 0) = line("switch", [name], [net], [at_start])
+// `says`: "status", what the board does, or "alarm", what is wrong.
+fn light(says: Text, net: Text) = line("light", [says], [net], [])

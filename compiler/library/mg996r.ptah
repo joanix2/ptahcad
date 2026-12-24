@@ -1,0 +1,15 @@
+// @label Servomoteur MG996R
+// @category Actionneurs
+// @source Fiche TowerPro MG996R (40,7 × 19,7 × 42,9 mm, 55 g)
+// @note Pattes : entraxe des trous 49,5 × 10 mm, Ø 4,5 mm, fendus vers le bout. À vérifier sur la pièce avant de percer.
+import catalog.servos
+
+let mg996r_data = servos.mg996r()
+let mg996r_envelope = mg996r_data.body
+
+component mg996r {
+    material = lumped(mg996r_data.mass)
+    geometry = mg996r_envelope
+    interface mg996r_mount = mount(axis = (0, 0, -1))
+    interface mg996r_shaft = output(origin = (mg996r_data.shaft_x, 0mm, mg996r_data.face_z))
+}

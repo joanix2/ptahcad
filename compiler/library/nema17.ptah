@@ -1,0 +1,18 @@
+// @label Moteur pas à pas NEMA 17
+// @category Actionneurs
+// @source Norme NEMA ICS 16 : face 42,3 mm, trous M3 à 31 mm d'entraxe, centrage Ø 22 × 2 mm, axe Ø 5 mm
+// @note La longueur du corps varie selon le modèle (34 à 48 mm) : réglez nema17_body.
+import catalog.mechanics
+
+param nema17_body: Length = 40mm
+param nema17_shaft_length: Length = 24mm
+
+let nema17_data = mechanics.nema17(nema17_body, nema17_shaft_length)
+let nema17_envelope = nema17_data.body
+
+component nema17 {
+    material = lumped(nema17_data.mass)
+    geometry = nema17_envelope
+    interface nema17_face_mount = mount(axis = (0, 0, 1))
+    interface nema17_shaft = output(origin = (0mm, 0mm, nema17_shaft_length))
+}

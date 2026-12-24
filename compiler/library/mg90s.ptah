@@ -1,0 +1,15 @@
+// @label Servomoteur MG90S (pignons métal)
+// @category Actionneurs
+// @source components101.com : 13,4 g, 2,2 kgf·cm sous 6 V
+// @note Même taille que le SG90. Pattes et courant de blocage estimés, à vérifier sur la pièce.
+import catalog.servos
+
+let mg90s_data = servos.mg90s()
+let mg90s_envelope = mg90s_data.body
+
+component mg90s {
+    material = lumped(mg90s_data.mass)
+    geometry = mg90s_envelope
+    interface mg90s_mount = mount(axis = (0, 0, -1))
+    interface mg90s_shaft = output(origin = (mg90s_data.shaft_x, 0mm, mg90s_data.face_z))
+}
