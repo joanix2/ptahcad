@@ -1,0 +1,449 @@
+// Mini bipède : 15 servos, un ordinateur, une caméra et des batteries, choisis dans
+// le catalogue. Toutes les pièces imprimées se redimensionnent avec eux.
+//
+// 14 axes pour les jambes et les bras, plus un servo dans le cou qui fait tourner
+// la caméra. Les hanches sont à 84 mm l'une de l'autre : leur écartement fixe le
+// couple des servos de roulis.
+//
+// Repère : X vers la gauche du robot, Y vers l'arrière, Z vers le haut.
+module examples.mini_bipede
+
+import catalog.servos
+import catalog.computers
+import catalog.batteries
+import catalog.sensors
+import pcb.circuit
+import pcb.fab as fab
+import pcb.layout as pcb
+import pcb.review as review
+import robots.biped
+import robots.power
+import robots.shapes
+import robots.sizing
+
+// ---- Ce que l'on choisit, et ce que l'on demande ----------------------------------------
+// Changer l'ordinateur suffit : le servo, la batterie et toutes les pièces suivent.
+param computer_power: Power = 15W        // mode de l'ordinateur : 7, 15 ou 25 W
+let brain = computers.jetson_orin_nano(power = computer_power)
+let cell = batteries.li_ion_3000()       // la batterie achetée, à fiche rouge ; le programme les compte
+param autonomy: Time = 15min             // durée de marche sur une charge
+let walk = 50mm / 1s                     // vitesse de marche
+param wall: Length = 3mm                 // épaisseur des parois imprimées
+
+// ---- Ce que le catalogue propose : le robot le plus léger qui passe tous les contrôles -----
+let camera_board = sensors.rpi_camera_v2()
+// Les pièces générées pèsent 1,25 fois les pièces dessinées, et sont bien plus rigides.
+// 70 % de la charge : on s'arrête à 3,6 V par batterie, au repos.
+let need = sizing.needs(autonomy = autonomy, walk = walk, wall = wall, structure = 1.25, usable = 0.7)
+let design = sizing.best(sizing.candidates(servos.all(), [brain], batteries.packs(cell), camera_board, need))
+let servo = design.servo
+let pack_choice = design.battery
+let d = design.layout
+let how_many = pack_choice.count         // batteries en service dans le robot
+let runtime = design.runtime             // durée de marche estimée
+
+// Les validateurs. Chaque rapport vaut disponible / nécessaire ; s'il n'existe aucun
+// choix valable, le compilateur garde le moins mauvais et dit ici ce qui manque.
+let checks = design.checks
+assert couple_des_servos: checks.torque >= 1
+assert vitesse_des_servos: checks.speed >= 1
+assert autonomie: checks.autonomy >= 1
+assert courant_de_la_batterie: checks.current >= 1
+assert courant_des_fiches: checks.plug >= 1
+assert protection_des_batteries: checks.cells >= 1
+assert tension_des_servos: checks.servo_voltage >= 1
+assert tension_de_l_ordinateur: checks.computer_voltage >= 1
+
+// ---- Composants du commerce ---------------------------------------------------------
+component motor {
+    material = lumped(servo.mass)
+    geometry = servo.body
+    interface case = mount(origin = (0mm, 0mm, servo.seat_z), axis = (0, 0, -1), xaxis = X)
+    interface shaft = output(origin = (servo.shaft_x, 0mm, servo.face_z), xaxis = X)
+    interface bus = pcb.plug(servo.contacts, chained = servo.chained, current = design.servo_current)
+}
+component computer {
+    material = lumped(brain.mass)
+    geometry = brain.body
+    interface under = mount(axis = (0, 0, -1), xaxis = X)
+    interface power = pcb.plug(["V", "GND"], current = brain.power / brain.v_min)
+    interface usb = pcb.plug(["VBUS", "GND", "DP", "DM"])
+    interface csi = pcb.plug(["CSI"])
+}
+component camera {
+    material = lumped(camera_board.mass)
+    geometry = camera_board.body
+    interface under = mount(axis = (0, 0, -1), xaxis = X)
+    interface csi = pcb.plug(["CSI"])
+}
+component pack {
+    material = lumped(pack_choice.mass)
+    geometry = pack_choice.body
+    interface under = mount(axis = (0, 0, -1), xaxis = X)
+}
+
+// ---- La carte électronique : batteries, protections, pilotage des servos, centrale inertielle -----
+let electronics = power.design(pack_choice, design.servo_direct, design.computer_direct)
+// Chaque protection coupe avant ce qu'elle protège : le câble d'un membre (3 A), le fusible.
+assert cable_des_jambes: electronics.ratings.leg <= 3A
+assert protection_generale: power.trip() > design.peak_current
+assert demarrage_des_servos: power.inrush(pack_choice.v_max) < electronics.ratings.arms
+component power_board {
+    material = lumped(electronics.mass)
+    geometry = electronics.body
+    interface under = mount(axis = (0, 0, -1), xaxis = X)
+}
+board carte_puissance {
+    outline = electronics.outline
+    layers = 4
+    fab = fab.jlcpcb(4)
+    review = review.careful()
+    holes = electronics.holes
+    parts = electronics.parts
+    nets = electronics.nets
+    // Batteries presque vides, robot qui marche ; à 20 ms la jambe gauche est en
+    // court-circuit, à 32 ms on appuie sur l'arrêt d'urgence.
+    circuit = power.trial(pack_choice, brain.power + camera_board.power, need.stop, 2.3A)
+    simulate = circuit.transient(stop = 40ms, step = 50us)
+    worst = electronics.worst
+    uses = electronics.uses
+}
+
+// ---- Tronc imprimé --------------------------------------------------------------------
+let l = biped.pitch_axis(1)
+let r = biped.pitch_axis(-1)
+let ahead = biped.forward()
+let down = biped.down()
+let up = biped.up()
+
+part pelvis {
+    material = PLA
+    geometry = biped.pelvis(d)
+    interface middle = mount(axis = (0, 0, -1), xaxis = X)
+    interface hip_l = mount(origin = biped.seat_point(d, biped.pelvis_face(d, 1), ahead, down), axis = ahead, xaxis = down)
+    interface hip_r = mount(origin = biped.seat_point(d, biped.pelvis_face(d, -1), ahead, down), axis = ahead, xaxis = down)
+    interface top = mount(origin = (0mm, 0mm, d.deck), xaxis = X)
+    interface pack = mount(origin = biped.pack_point(d), xaxis = X)
+}
+part torso {
+    material = PLA
+    geometry = biped.torso(d)
+    interface under = mount(axis = (0, 0, -1), xaxis = X)
+    // La carte est debout, composants vers l'avant, prises vers le haut.
+    interface sbc = mount(origin = (0mm, d.board_y, d.board_z), axis = ahead, xaxis = (-1, 0, 0))
+    interface neck = mount(origin = biped.head_point(d), axis = Y, xaxis = X)
+    interface power = mount(origin = biped.power_point(d), axis = Y, xaxis = (-1, 0, 0))
+    interface shoulder_l = mount(origin = biped.seat_point(d, biped.shoulder_face(d, 1), l, down), axis = l, xaxis = down)
+    interface shoulder_r = mount(origin = biped.seat_point(d, biped.shoulder_face(d, -1), r, down), axis = r, xaxis = down)
+}
+part neck {
+    material = PLA
+    geometry = biped.neck(d)
+    interface tab = mount(axis = (0, -1, 0), xaxis = X)
+    interface next = mount(origin = biped.seat_point(d, biped.neck_face(d), up, ahead), axis = up, xaxis = ahead)
+}
+part head {
+    material = PLA
+    geometry = biped.head(d)
+    interface horn = bore(axis = down, xaxis = ahead)
+    interface camera = mount(origin = biped.eye_point(d), axis = ahead, xaxis = X)
+}
+
+// ---- Jambes et bras imprimés : une fonction, deux côtés -----------------------------------
+part hip_l {
+    material = PLA
+    geometry = biped.hip_carrier(d, 1)
+    interface horn = bore(axis = Y, xaxis = down)
+    interface next = mount(origin = biped.seat_point(d, biped.hip_face(d), l, ahead), axis = l, xaxis = ahead)
+}
+part hip_r {
+    material = PLA
+    geometry = biped.hip_carrier(d, -1)
+    interface horn = bore(axis = Y, xaxis = down)
+    interface next = mount(origin = biped.seat_point(d, biped.hip_face(d), r, ahead), axis = r, xaxis = ahead)
+}
+part thigh_l {
+    material = PLA
+    geometry = biped.limb(d, 1)
+    interface horn = bore(axis = r, xaxis = ahead)
+    interface next = mount(origin = biped.seat_point(d, biped.limb_face(d), l, ahead), axis = l, xaxis = ahead)
+}
+part thigh_r {
+    material = PLA
+    geometry = biped.limb(d, -1)
+    interface horn = bore(axis = l, xaxis = ahead)
+    interface next = mount(origin = biped.seat_point(d, biped.limb_face(d), r, ahead), axis = r, xaxis = ahead)
+}
+part shin_l {
+    material = PLA
+    geometry = biped.limb(d, 1)
+    interface horn = bore(axis = r, xaxis = ahead)
+    interface next = mount(origin = biped.seat_point(d, biped.limb_face(d), l, ahead), axis = l, xaxis = ahead)
+}
+part shin_r {
+    material = PLA
+    geometry = biped.limb(d, -1)
+    interface horn = bore(axis = l, xaxis = ahead)
+    interface next = mount(origin = biped.seat_point(d, biped.limb_face(d), r, ahead), axis = r, xaxis = ahead)
+}
+part ankle_l {
+    material = PLA
+    geometry = biped.ankle_carrier(d, 1)
+    interface horn = bore(axis = r, xaxis = ahead)
+    interface next = mount(origin = biped.seat_point(d, biped.ankle_face(d), ahead, down), axis = ahead, xaxis = down)
+}
+part ankle_r {
+    material = PLA
+    geometry = biped.ankle_carrier(d, -1)
+    interface horn = bore(axis = l, xaxis = ahead)
+    interface next = mount(origin = biped.seat_point(d, biped.ankle_face(d), ahead, down), axis = ahead, xaxis = down)
+}
+part foot {
+    material = PLA
+    geometry = biped.foot(d)
+    interface horn = bore(axis = Y, xaxis = down)
+}
+part upper_arm_l {
+    material = PLA
+    geometry = biped.limb(d, 1)
+    interface horn = bore(axis = r, xaxis = down)
+    interface next = mount(origin = biped.seat_point(d, biped.limb_face(d), l, ahead), axis = l, xaxis = ahead)
+}
+part upper_arm_r {
+    material = PLA
+    geometry = biped.limb(d, -1)
+    interface horn = bore(axis = l, xaxis = down)
+    interface next = mount(origin = biped.seat_point(d, biped.limb_face(d), r, ahead), axis = r, xaxis = ahead)
+}
+part forearm_l {
+    material = PLA
+    geometry = biped.forearm(d, 1)
+    interface horn = bore(axis = r, xaxis = ahead)
+}
+part forearm_r {
+    material = PLA
+    geometry = biped.forearm(d, -1)
+    interface horn = bore(axis = l, xaxis = ahead)
+}
+
+// ---- Assemblage : 15 liaisons, chacune actionnée par son servo -------------------------------
+// Signes : une rotation positive en roulis porte le pied vers la gauche ; en
+// tangage, vers l'arrière à gauche et vers l'avant à droite (servos en miroir).
+assembly robot {
+    instance pelvis = pelvis
+    instance torso = torso
+    instance power_board = power_board
+    instance computer = computer
+    instance camera = camera
+    instance pack = pack
+    ground pelvis.middle
+    joint waist = fixed(pelvis.top, torso.under)
+    joint electronics = fixed(torso.power, power_board.under)
+    joint sbc = fixed(torso.sbc, computer.under)
+    joint power = fixed(pelvis.pack, pack.under)
+
+    // Tête : un servo dans le cou fait tourner la caméra
+    instance neck = neck
+    instance motor_neck = motor
+    instance head = head
+    joint m_neck = fixed(torso.neck, neck.tab)
+    joint m_motor_neck = fixed(neck.next, motor_neck.case)
+    joint pan = revolute(motor_neck.shaft, head.horn, (-90deg, 90deg))
+    joint eye = fixed(head.camera, camera.under)
+
+    // Jambe gauche
+    instance motor_hip_roll_l = motor
+    instance motor_hip_pitch_l = motor
+    instance motor_knee_l = motor
+    instance motor_ankle_pitch_l = motor
+    instance motor_ankle_roll_l = motor
+    instance hip_l = hip_l
+    instance thigh_l = thigh_l
+    instance shin_l = shin_l
+    instance ankle_l = ankle_l
+    instance foot_l = foot
+    joint m_hip_roll_l = fixed(pelvis.hip_l, motor_hip_roll_l.case)
+    joint hip_roll_l = revolute(motor_hip_roll_l.shaft, hip_l.horn, (-8deg, 25deg))
+    joint m_hip_pitch_l = fixed(hip_l.next, motor_hip_pitch_l.case)
+    joint hip_pitch_l = revolute(motor_hip_pitch_l.shaft, thigh_l.horn, (-90deg, 40deg))
+    joint m_knee_l = fixed(thigh_l.next, motor_knee_l.case)
+    joint knee_l = revolute(motor_knee_l.shaft, shin_l.horn, (0deg, 110deg))
+    joint m_ankle_pitch_l = fixed(shin_l.next, motor_ankle_pitch_l.case)
+    joint ankle_pitch_l = revolute(motor_ankle_pitch_l.shaft, ankle_l.horn, (-30deg, 30deg))
+    joint m_ankle_roll_l = fixed(ankle_l.next, motor_ankle_roll_l.case)
+    joint ankle_roll_l = revolute(motor_ankle_roll_l.shaft, foot_l.horn, (-15deg, 15deg))
+
+    // Jambe droite
+    instance motor_hip_roll_r = motor
+    instance motor_hip_pitch_r = motor
+    instance motor_knee_r = motor
+    instance motor_ankle_pitch_r = motor
+    instance motor_ankle_roll_r = motor
+    instance hip_r = hip_r
+    instance thigh_r = thigh_r
+    instance shin_r = shin_r
+    instance ankle_r = ankle_r
+    instance foot_r = foot
+    joint m_hip_roll_r = fixed(pelvis.hip_r, motor_hip_roll_r.case)
+    joint hip_roll_r = revolute(motor_hip_roll_r.shaft, hip_r.horn, (-25deg, 8deg))
+    joint m_hip_pitch_r = fixed(hip_r.next, motor_hip_pitch_r.case)
+    joint hip_pitch_r = revolute(motor_hip_pitch_r.shaft, thigh_r.horn, (-40deg, 90deg))
+    joint m_knee_r = fixed(thigh_r.next, motor_knee_r.case)
+    joint knee_r = revolute(motor_knee_r.shaft, shin_r.horn, (-110deg, 0deg))
+    joint m_ankle_pitch_r = fixed(shin_r.next, motor_ankle_pitch_r.case)
+    joint ankle_pitch_r = revolute(motor_ankle_pitch_r.shaft, ankle_r.horn, (-30deg, 30deg))
+    joint m_ankle_roll_r = fixed(ankle_r.next, motor_ankle_roll_r.case)
+    joint ankle_roll_r = revolute(motor_ankle_roll_r.shaft, foot_r.horn, (-15deg, 15deg))
+
+    // Bras
+    instance motor_shoulder_l = motor
+    instance motor_elbow_l = motor
+    instance upper_arm_l = upper_arm_l
+    instance forearm_l = forearm_l
+    joint m_shoulder_l = fixed(torso.shoulder_l, motor_shoulder_l.case)
+    joint shoulder_l = revolute(motor_shoulder_l.shaft, upper_arm_l.horn, (-90deg, 60deg))
+    joint m_elbow_l = fixed(upper_arm_l.next, motor_elbow_l.case)
+    joint elbow_l = revolute(motor_elbow_l.shaft, forearm_l.horn, (-110deg, 0deg))
+    instance motor_shoulder_r = motor
+    instance motor_elbow_r = motor
+    instance upper_arm_r = upper_arm_r
+    instance forearm_r = forearm_r
+    joint m_shoulder_r = fixed(torso.shoulder_r, motor_shoulder_r.case)
+    joint shoulder_r = revolute(motor_shoulder_r.shaft, upper_arm_r.horn, (-60deg, 90deg))
+    joint m_elbow_r = fixed(upper_arm_r.next, motor_elbow_r.case)
+    joint elbow_r = revolute(motor_elbow_r.shaft, forearm_r.horn, (0deg, 110deg))
+
+    // Câblage : chaque câble part d'une prise de la carte et passe d'un servo au suivant. Le
+    // compilateur refuse un servo, un ordinateur ou une caméra qui n'est branché nulle part ;
+    // `ptahcad wiring` donne la liste, avec le numéro à donner à chaque servo.
+    cable left_leg = [carte_puissance.J2, motor_hip_roll_l.bus, motor_hip_pitch_l.bus, motor_knee_l.bus,
+                      motor_ankle_pitch_l.bus, motor_ankle_roll_l.bus]
+    cable right_leg = [carte_puissance.J3, motor_hip_roll_r.bus, motor_hip_pitch_r.bus, motor_knee_r.bus,
+                       motor_ankle_pitch_r.bus, motor_ankle_roll_r.bus]
+    cable left_arm = [carte_puissance.J4, motor_shoulder_l.bus, motor_elbow_l.bus]
+    cable right_arm = [carte_puissance.J5, motor_shoulder_r.bus, motor_elbow_r.bus]
+    cable neck_bus = [carte_puissance.J6, motor_neck.bus]
+    cable supply = [carte_puissance.J7, computer.power]
+    cable usb = [carte_puissance.J1, computer.usb]
+    cable ribbon = [computer.csi, camera.csi]
+}
+
+// ---- Jonctions entre servos : `ptahcad generate` en trouve la forme la plus rigide ------------------
+// La pièce de gauche ; celle de droite est son image dans un miroir. La cuisse, le tibia et le bras
+// sont la même pièce, `limb_shape` : calculée une fois pour les efforts de la cuisse et du tibia, les
+// plus forts, elle s'imprime trois fois de chaque côté.
+let w = design.mass * sizing.gravity()
+let pelvis_space = shapes.pelvis(d, w)
+generate pelvis_shape {
+    domain = pelvis_space.domain
+    keep = pelvis_space.keep
+    avoid = pelvis_space.avoid
+    attached = pelvis_space.attached
+    fixed = pelvis_space.fixed
+    cases = pelvis_space.cases
+    symmetry = X
+    volume = 0.3
+    voxel = 2.4mm
+    material = PLA
+    modulus = 2GPa
+    iterations = 80
+}
+let torso_space = shapes.torso(d, w)
+generate torso_shape {
+    domain = torso_space.domain
+    keep = torso_space.keep
+    avoid = torso_space.avoid
+    attached = torso_space.attached
+    fixed = torso_space.fixed
+    cases = torso_space.cases
+    symmetry = X
+    volume = 0.35
+    voxel = 3mm
+    material = PLA
+    modulus = 2GPa
+    iterations = 60
+}
+let neck_space = shapes.neck(d, w)
+generate neck_shape {
+    domain = neck_space.domain
+    keep = neck_space.keep
+    avoid = neck_space.avoid
+    attached = neck_space.attached
+    fixed = neck_space.fixed
+    cases = neck_space.cases
+    symmetry = X
+    volume = 0.35
+    voxel = 1.6mm
+    material = PLA
+    modulus = 2GPa
+    iterations = 60
+}
+let head_space = shapes.head(d, w)
+generate head_shape {
+    domain = head_space.domain
+    keep = head_space.keep
+    avoid = head_space.avoid
+    fixed = head_space.fixed
+    cases = head_space.cases
+    volume = 0.4
+    voxel = 1.2mm
+    material = PLA
+    modulus = 2GPa
+    iterations = 60
+}
+let hip_space = shapes.hip(d, w)
+generate hip_shape {
+    domain = hip_space.domain
+    keep = hip_space.keep
+    avoid = hip_space.avoid
+    attached = hip_space.attached
+    fixed = hip_space.fixed
+    cases = hip_space.cases
+    volume = 0.3
+    voxel = 1.5mm
+    material = PLA
+    modulus = 2GPa
+    iterations = 60
+}
+let limb_space = shapes.limb(d, w, concat(shapes.thigh_loads(), shapes.shin_loads()))
+generate limb_shape {
+    domain = limb_space.domain
+    keep = limb_space.keep
+    avoid = limb_space.avoid
+    attached = limb_space.attached
+    fixed = limb_space.fixed
+    cases = limb_space.cases
+    volume = 0.3
+    voxel = 1.5mm
+    material = PLA
+    modulus = 2GPa
+    iterations = 60
+}
+let ankle_space = shapes.ankle(d, w)
+generate ankle_shape {
+    domain = ankle_space.domain
+    keep = ankle_space.keep
+    avoid = ankle_space.avoid
+    attached = ankle_space.attached
+    fixed = ankle_space.fixed
+    cases = ankle_space.cases
+    volume = 0.35
+    voxel = 1.5mm
+    material = PLA
+    modulus = 2GPa
+    iterations = 60
+}
+let foot_space = shapes.foot(d, w)
+generate foot_shape {
+    domain = foot_space.domain
+    keep = foot_space.keep
+    avoid = foot_space.avoid
+    fixed = foot_space.fixed
+    cases = foot_space.cases
+    symmetry = X
+    volume = 0.3
+    voxel = 1.6mm
+    material = PLA
+    modulus = 2GPa
+    iterations = 60
+}

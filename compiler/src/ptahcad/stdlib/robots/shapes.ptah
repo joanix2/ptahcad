@@ -1,0 +1,369 @@
+// The printed parts between the servos of robots.biped, as problems for a
+// `generate` block: where matter may go, what must stay, what must stay clear,
+// and the loads. `ptahcad generate` then finds the stiffest shape.
+//
+// Each function returns {domain, keep, avoid, attached, fixed, cases} for the left side; the
+// right part is the mirror image. A part is held by the pad on the servo that turns
+// it, and loaded on the screws of the servo it carries (its output face at `p`).
+//
+// The loads are measured: the walk of examples/mini_bipede.ptah in MuJoCo, 2800
+// instants on four floors with pushes (scripts/walk_biped.py). They are written in
+// robot weights W for the forces and W x limb for the moments, so that they follow
+// the robot when its parts change. `m` is a margin on them.
+
+import robots.servo
+import robots.biped
+import robots.power
+
+// ---- a wrench on the screws of a servo ------------------------------------------------
+// Four patches on the seat, around the middle of its screws: that middle on the
+// long axis of the servo, and half the distances between the patches.
+fn patch_mid(s) -> Length = if servo.eared(s) then 0mm else -6.15mm
+fn patch_u(s) -> Length = if servo.eared(s) then s.span / 2 - 2mm else 10.35mm
+fn patch_v(s) -> Length = if servo.eared(s) then 0.3 * s.width else 10.25mm
+
+fn dot(a, b) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+fn cross(a, b) = (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+// The force `f` and the moment `m` at the output face `p` of a servo of shaft axis `a`,
+// spread on the four patches as on the bolts of a flange.
+fn on_screws(s, t: Length, p, a, u, f, m) {
+    let v = cross(a, u)
+    let du = patch_mid(s) - s.shaft_x                        // from the shaft to the middle, along u
+    let da = -(servo.seat_back(s, t) + servo.seat_front(s, t)) / 2
+    let arm = (du * u[0] + da * a[0], du * u[1] + da * a[1], du * u[2] + da * a[2])
+    let k = cross(arm, f)
+    let c = (m[0] - k[0], m[1] - k[1], m[2] - k[2])          // the moment, moved to the middle
+    let x = patch_u(s)
+    let y = patch_v(s)
+    let twist = dot(c, a) / (4 * (x^2 + y^2))
+    let about_u = dot(c, u) / (4 * y)
+    let about_v = dot(c, v) / (4 * x)
+    let patch = translate(cylinder(3mm, t), (0mm, 0mm, s.face_z + da))
+    return [(servo.at(s, translate(patch, (patch_mid(s) + q[0] * x, q[1] * y, 0mm)), p, a, u),
+             (f[0] / 4 + twist * (q[0] * x * v[0] - q[1] * y * u[0]) + (q[1] * about_u - q[0] * about_v) * a[0],
+              f[1] / 4 + twist * (q[0] * x * v[1] - q[1] * y * u[1]) + (q[1] * about_u - q[0] * about_v) * a[1],
+              f[2] / 4 + twist * (q[0] * x * v[2] - q[1] * y * u[2]) + (q[1] * about_u - q[0] * about_v) * a[2]))
+            for q in [(-1, -1), (1, -1), (-1, 1), (1, 1)]]
+}
+fn seat_cases(d, p, a, u, load, table, margin: Scalar) = [on_screws(d.s, d.t, p, a, u,
+    (margin * load * w[0][0], margin * load * w[0][1], margin * load * w[0][2]),
+    (margin * load * d.limb * w[1][0], margin * load * d.limb * w[1][1], margin * load * d.limb * w[1][2]))
+    for w in table]
+
+// ---- measured loads: (force / W, moment / (W x limb)) at the output face -------------------
+fn hip_loads() = [((-0.47, -0.17, 1.08), (0.01, 1.12, 0.26)), ((-0.29, 0.4, 1.41), (-0.3, 0.24, -0.12)),
+                  ((0, 0.06, 0.32), (0.74, -0.26, 0.02)), ((-0.22, -0.03, 0.96), (-0.47, 0.06, 0.43))]
+fn thigh_loads() = [((-0.49, -0.66, 0.92), (0.64, 0.42, 0.74)), ((-0.29, -0.43, 1.49), (0.11, 0, 0.03)),
+                    ((0.02, -0.14, 0.49), (0.82, -0.25, -0.13)), ((-0.15, -0.23, 1.13), (0.27, 0.61, 0.15))]
+fn shin_loads() = [((-0.28, 0.77, 1.43), (-0.63, -0.25, 0.02)), ((-0.49, 0.07, 1.17), (0.58, 0.32, 0.31)),
+                   ((-0.16, 0.61, 1.04), (-0.31, 0.4, -0.3)), ((-0.03, 0.23, 0.87), (0.78, 0, -0.02))]
+fn ankle_loads() = [((-0.26, 0.44, 1.65), (-0.49, -0.42, 0.04)), ((-0.49, -0.19, 1.2), (1.01, -0.07, 0.5)),
+                    ((-0.02, 0.13, 1.04), (0.95, 0.34, -0.04)), ((-0.05, 0.19, 1.28), (-0.35, 0.36, -0.05))]
+fn pelvis_loads() = [((-0.3, -0.16, 1.09), (0.25, 1.35, 0.35)), ((-0.45, 0.39, 1.28), (0.24, 0.38, 0)),
+                     ((-0.05, 0.05, 0.26), (0.82, -0.26, 0.12)), ((-0.12, -0.05, 0.91), (-0.21, 0.16, 0.52))]
+// The arms and the neck carry almost nothing when walking: these are falls, a third
+// of the load on the hand, half of it on the head.
+fn arm_loads() = [((0.33, 0, 0), (0, -0.28, 0)), ((0, 0.33, 0), (0.28, 0, 0)), ((0, 0, 0.33), (0.28, 0, 0))]
+fn neck_loads() = [((0.5, 0, 0), (0, 0.05, 0.1)), ((0, 0.5, 0), (-0.05, 0, 0)), ((0, 0, -0.5), (0.1, 0, 0))]
+
+// ---- room for the servos ----------------------------------------------------------------
+// Radius swept by the servo (and its seat) that turns the part, around its shaft.
+fn reach(s) -> Length = sqrt((servo.seat_rear(s) + 2mm)^2 + (servo.seat_half(s) + 2mm)^2)
+// A servo and the way it is slid in, away from its output face; play of 0.4 mm.
+fn body_way(s, t: Length, p, a, u, way: Length = 60mm) -> Solid = servo.at(s,
+    translate(box(s.length + 0.8mm, s.width + 0.8mm, way), (0mm, 0mm, s.seat_z - way / 2)), p, a, u)
+// The middle of its case, behind the seat it is screwed to: a stiff block, away from the
+// sides of the case, that the part only touches at the seat.
+fn body_core(s, p, a, u, depth: Length = 12mm) -> Solid = servo.at(s,
+    translate(box(s.length - 4mm, s.width - 4mm, depth), (0mm, 0mm, s.seat_z - depth / 2)), p, a, u)
+// Screwdriver and heads, in front of the seat.
+fn seat_heads(s, t: Length, p, a, u) -> Solid = servo.at(s, union(
+    [translate(cylinder(2.6mm, 40mm), (q[0], q[1], s.face_z - servo.seat_front(s, t) + 20mm)) for q in s.screws]), p, a, u)
+fn pad_heads(s, t: Length) -> Solid =
+    union([translate(cylinder(2.8mm, 40mm), (q[0], q[1], t + 20mm)) for q in s.pad_screws])
+fn shaft_x(radius: Length, x0: Length, x1: Length) -> Solid =
+    translate(rotate(cylinder(radius, x1 - x0), 90deg, Y), ((x0 + x1) / 2, 0mm, 0mm))
+
+// ---- limbs: thigh, shin, upper arm ---------------------------------------------------------
+// The same part three times, on each side: it holds the loads of the three.
+// Two zones: outside (x > 0) down to the reach of the next part, and inside, below the
+// servo that turns the limb, down to the seat of the next servo.
+fn limb(d, load, table, margin: Scalar = 1.5) {
+    let s = d.s
+    let t = d.t
+    let w = s.pad_r + 2mm
+    let p = biped.limb_face(d)
+    let a = biped.pitch_axis(1)
+    let u = biped.forward()
+    let top = -reach(s) - 1.2mm
+    let low = -d.limb - servo.seat_half(s) - 1mm
+    let face = -servo.seat_front(s, t)
+    let y1 = servo.seat_rear(s) + 1mm
+    return {
+        domain = union(
+            biped.block(0mm, 7mm, -w, w, -d.drop - 9mm, w),
+            biped.block(-18mm, 0mm, -w - 4mm, w + 4mm, -d.limb + servo.seat_half(s) + 1mm, top),
+            biped.block(-10mm, face, -servo.seat_end(s) - 1mm, y1, low, -d.limb + servo.seat_half(s) + 4mm)),
+        keep = [biped.on_pitch(servo.pad(s, t), 1), biped.seat(d, p, a, u)],
+        avoid = [biped.on_pitch(servo.pad_cut(s, t), 1), biped.seat_cut(d, p, a, u),
+                 shaft_x(reach(s) + 1.2mm, -60mm, -0.3mm), biped.on_pitch(pad_heads(s, t), 1),
+                 body_way(s, t, p, a, u), seat_heads(s, t, p, a, u),
+                 // the next part, that turns around the lower shaft
+                 translate(shaft_x(w + 1.5mm, -1mm, 40mm), p)],
+        attached = body_core(s, p, a, u),
+        fixed = biped.on_pitch(servo.pad(s, t), 1),
+        cases = seat_cases(d, p, a, u, load, table, margin),
+    }
+}
+
+// ---- hip: from the roll servo of the pelvis to the pitch servo --------------------------------
+fn hip(d, load, margin: Scalar = 1.5) {
+    let s = d.s
+    let t = d.t
+    let w = s.pad_r + 2mm
+    let p = biped.hip_face(d)
+    let a = biped.pitch_axis(1)
+    let u = biped.forward()
+    let half = servo.seat_half(s) + 1mm
+    let y0 = d.front - servo.seat_end(s) - 1mm
+    return {
+        domain = union(
+            biped.block(-24mm, w + 3mm, -9mm, 0mm, -d.hip_drop - half, w),
+            biped.block(-24mm, -servo.seat_front(s, t), -9mm, y0 + 8mm, -d.hip_drop - half, -d.hip_drop + half + 6mm),
+            biped.block(-10mm, -servo.seat_front(s, t), y0, d.front + servo.seat_rear(s) + 1mm,
+                        -d.hip_drop - half, -d.hip_drop + half)),
+        keep = [biped.on_roll(servo.pad(s, t)), biped.seat(d, p, a, u)],
+        avoid = concat(
+            [biped.on_roll(servo.pad_cut(s, t)), biped.seat_cut(d, p, a, u), biped.on_roll(pad_heads(s, t)),
+             body_way(s, t, p, a, u), seat_heads(s, t, p, a, u),
+             biped.block(-0.5mm, 40mm, -60mm, 80mm, -d.hip_drop - 40mm, -d.hip_drop + w + 1.5mm)],
+            // the roll servo and its seat, when the leg rolls
+            [rotate(biped.block(-servo.seat_half(s) - 1mm, servo.seat_half(s) + 1mm, 0.3mm, 45mm,
+                                -servo.seat_end(s) - 1mm, servo.seat_rear(s) + 5mm), q * 1deg, Y)
+             for q in [-25, -12, 0, 12, 25]]),
+        attached = body_core(s, p, a, u),
+        fixed = biped.on_roll(servo.pad(s, t)),
+        cases = seat_cases(d, p, a, u, load, hip_loads(), margin),
+    }
+}
+
+// ---- ankle: from the pitch servo of the shin to the roll servo --------------------------------
+fn ankle(d, load, margin: Scalar = 1.5) {
+    let s = d.s
+    let t = d.t
+    let w = s.pad_r + 2mm
+    let p = biped.ankle_face(d)
+    let a = biped.forward()
+    let u = biped.down()
+    let y0 = servo.seat_front(s, t) - d.front
+    let roof = -d.ankle_drop + servo.seat_rear(s) + 0.4mm
+    let half = servo.seat_half(s) + 4mm
+    return {
+        domain = union(
+            biped.block(0mm, 7mm, -w, w, roof - 1mm, w),
+            biped.block(-half, half, y0, w, roof, roof + 9mm),
+            biped.block(-half, half, y0, y0 + 9mm, -d.ankle_drop - servo.seat_end(s) - 1mm, roof + 9mm)),
+        keep = [biped.on_pitch(servo.pad(s, t), 1), biped.seat(d, p, a, u)],
+        avoid = concat(
+            [biped.on_pitch(servo.pad_cut(s, t), 1), biped.seat_cut(d, p, a, u), biped.on_pitch(pad_heads(s, t), 1),
+             body_way(s, t, p, a, u, 80mm), seat_heads(s, t, p, a, u)],
+            // the pitch servo and its seat, when the foot tilts
+            [rotate(biped.block(-60mm, -0.3mm, -servo.seat_end(s) - 1mm, servo.seat_rear(s) + 1mm,
+                                -servo.seat_half(s) - 1mm, servo.seat_half(s) + 1mm), q * 1deg, X)
+             for q in [-30, -15, 0, 15, 30]],
+            // the sole, when the foot rolls
+            [translate(rotate(biped.block(-d.foot_w, d.foot_w, -20mm, 60mm, -d.ankle_z - 20mm, -d.ankle_z + t + 1.5mm),
+                              q * 1deg, Y), p) for q in [-15, 0, 15]]),
+        attached = body_core(s, p, a, u),
+        fixed = biped.on_pitch(servo.pad(s, t), 1),
+        cases = seat_cases(d, p, a, u, load, ankle_loads(), margin),
+    }
+}
+
+// ---- foot: a rim on the ground, held by the pad of the ankle roll servo --------------------------
+fn foot(d, load, margin: Scalar = 1.5) {
+    let s = d.s
+    let t = d.t
+    let w = s.pad_r + 2mm
+    let toe = d.front - d.foot_l / 2                         // y of the front and rear edges
+    let heel = toe + d.foot_l
+    let x = d.foot_w / 2
+    let z = -d.ankle_z
+    let push = margin * load
+    let rim = 5mm
+    let half = servo.seat_half(s) + 5mm
+    return {
+        domain = union(
+            biped.block(-x, x, toe, heel, z, z + t),
+            biped.block(-x, x, toe, 0mm, z, z + 14mm),
+            biped.block(-w, w, -13mm, 0mm, z, w),
+            biped.block(-x, 9mm - x, toe, heel, z, z + 12mm), biped.block(x - 9mm, x, toe, heel, z, z + 12mm)),
+        keep = [biped.on_roll(servo.pad(s, t)),
+                difference(biped.block(-x, x, toe, heel, z, z + 2mm),
+                           biped.block(rim - x, x - rim, toe + rim, heel - rim, z - 1mm, z + 3mm))],
+        avoid = concat(
+            [biped.on_roll(servo.pad_cut(s, t)), biped.on_roll(pad_heads(s, t))],
+            // the ankle and its servo, when the foot rolls
+            [rotate(union(biped.block(-half, half, 0.3mm, 60mm, 2mm - servo.seat_end(s), 60mm),
+                          translate(biped.on_roll(cylinder(servo.seat_half(s) + 1mm, 60mm)), (0mm, 30.3mm, 0mm))),
+                    q * 1deg, Y) for q in [-15, 0, 15]]),
+        fixed = biped.on_roll(servo.pad(s, t)),
+        // The whole load on one edge of the sole: toe, heel, inner and outer sides.
+        cases = [
+            [(biped.block(-x, x, toe, toe + rim, z, z + 2mm), (0N, 0.3 * push, 1.3 * push))],
+            [(biped.block(-x, x, heel - rim, heel, z, z + 2mm), (0N, -0.3 * push, push))],
+            [(biped.block(-x, rim - x, toe, heel, z, z + 2mm), (0.3 * push, 0N, push))],
+            [(biped.block(x - rim, x, toe, heel, z, z + 2mm), (-0.3 * push, 0N, push))]],
+    }
+}
+
+// ---- pelvis: both hip roll servos, the torso above, the battery behind ----------------------------
+// Symmetric in X: only the left hip is loaded.
+fn pelvis(d, load, margin: Scalar = 1.5) {
+    let s = d.s
+    let t = d.t
+    let p = biped.pelvis_face(d, 1)
+    let q = biped.pelvis_face(d, -1)
+    let a = biped.forward()
+    let u = biped.down()
+    let y0 = servo.seat_front(s, t) - d.front
+    let half = servo.seat_half(s) + 1mm
+    let x = d.spacing / 2 + half
+    let b = d.pack
+    let wall = 2mm
+    let in_w = b.width / 2 + 0.4mm
+    let top = d.deck - t
+    let low = top - b.height - 0.8mm
+    let l = 0.3 * b.length
+    let rear = max(d.pack_y + in_w + wall, 46mm)
+    let bosses = [translate(cylinder(5mm, t), (h[0], h[1], d.deck - t / 2)) for h in biped.deck_screws(d)]
+    // Behind, from side to side: the two halves are one part, even off the torso.
+    let bar = biped.block(-33mm, 33mm, 32mm, 40mm, top, d.deck)
+    let band = difference(biped.block(-4mm, 4mm, d.pack_y - in_w - wall, d.pack_y + in_w + wall, low - wall, top + 1mm),
+                          biped.block(-5mm, 5mm, d.pack_y - in_w, d.pack_y + in_w, low, top))
+    return {
+        domain = union(
+            biped.block(-x, x, y0, y0 + 10mm, -servo.seat_end(s) - 1mm, d.deck),
+            biped.block(-x, x, y0, rear, top - 6mm, d.deck),
+            biped.block(-l - 6mm, l + 6mm, d.pack_y - in_w - wall, d.pack_y + in_w + wall, low - wall, d.deck)),
+        keep = concat([biped.seat(d, p, a, u), biped.seat(d, q, a, u), translate(band, (l, 0mm, 0mm)),
+                       translate(band, (-l, 0mm, 0mm)), bar], bosses),
+        avoid = concat(
+            [biped.seat_cut(d, p, a, u), biped.seat_cut(d, q, a, u), body_way(s, t, p, a, u), body_way(s, t, q, a, u),
+             seat_heads(s, t, p, a, u), seat_heads(s, t, q, a, u),
+             biped.block(-80mm, 80mm, d.pack_y - in_w, d.pack_y + in_w, low, top)],
+            [translate(cylinder(1.25mm, 3 * t), (h[0], h[1], d.deck - t / 2)) for h in biped.deck_screws(d)]),
+        attached = [body_core(s, p, a, u), body_core(s, q, a, u)],
+        fixed = union(bosses),
+        cases = seat_cases(d, p, a, u, load, pelvis_loads(), margin),
+    }
+}
+
+// ---- torso: shoulders, computer, power board and neck on the pelvis ---------------------------------
+// Symmetric in X: only the left shoulder is loaded.
+fn torso(d, load, margin: Scalar = 1.5) {
+    let s = d.s
+    let t = d.t
+    let depth = d.back_y + t
+    let ears = d.shoulders / 2 - servo.seat_front(s, t)
+    let p = biped.shoulder_face(d, 1)
+    let q = biped.shoulder_face(d, -1)
+    let a = biped.pitch_axis(1)
+    let b = biped.pitch_axis(-1)
+    let u = biped.down()
+    let z0 = d.shoulder_z - servo.seat_end(s) - 2mm
+    let z1 = d.shoulder_z + servo.seat_rear(s) + 1mm
+    let push = margin * load
+    let post = rotate(cylinder(3mm, d.back_y - d.board_y + t), 90deg, X)
+    let front = [translate(post, (h[0], (depth + d.board_y) / 2, h[1])) for h in biped.board_posts(d)]
+    let rear = [translate(rotate(cylinder(3mm, biped.power_gap() + t), 90deg, X),
+                          (h[0], depth - t + (biped.power_gap() + t) / 2, h[1])) for h in biped.power_posts(d)]
+    let base = [translate(cylinder(5mm, t), (h[0], h[1], t / 2)) for h in biped.deck_screws(d)]
+    let bar = biped.block(-33mm, 33mm, 32mm, 40mm, 0mm, t)   // the four screws work together
+    let tab = biped.block(-12mm, 12mm, d.back_y, depth, d.height - 21mm, d.height)
+    let bore = rotate(cylinder(1.25mm, 24mm), 90deg, X)
+    let side = power.width() / 2 + 1mm                       // the ribs stand beside the power board
+    return {
+        domain = union(
+            biped.block(-ears, ears, d.back_y, depth + 3mm, 0mm, d.height),
+            biped.block(-side - 7mm, side + 7mm, d.back_y, 46mm, 0mm, 7mm),
+            biped.block(-side - 7mm, -side, d.back_y, 46mm, 0mm, 38mm),
+            biped.block(side, side + 7mm, d.back_y, 46mm, 0mm, 38mm),
+            biped.block(ears - 9mm, ears, -servo.seat_half(s) - 1mm, depth, z0, z1),
+            biped.block(-ears, 9mm - ears, -servo.seat_half(s) - 1mm, depth, z0, z1)),
+        keep = concat([biped.seat(d, p, a, u), biped.seat(d, q, b, u), tab, bar], front, rear, base),
+        avoid = concat(
+            [biped.seat_cut(d, p, a, u), biped.seat_cut(d, q, b, u), body_way(s, t, p, a, u), body_way(s, t, q, b, u),
+             seat_heads(s, t, p, a, u), seat_heads(s, t, q, b, u),
+             biped.block(-side, side, depth + 5mm, 80mm, t + 1mm, power.height() + 8mm)],
+            [translate(bore, (h[0], depth - 2mm, h[1]))
+             for h in concat(biped.board_posts(d), biped.head_screws(d), biped.power_posts(d))],
+            [translate(cylinder(1.7mm, 3 * t), (h[0], h[1], t / 2)) for h in biped.deck_screws(d)],
+            // screw heads and driver above the base, and behind the neck
+            [translate(cylinder(3.2mm, 60mm), (h[0], h[1], t + 30mm)) for h in biped.deck_screws(d)],
+            [biped.block(-13mm, 13mm, depth, depth + 20mm, d.height - 22mm, d.height + 1mm)]),
+        attached = [body_core(s, p, a, u), body_core(s, q, b, u)],
+        fixed = union(base),
+        // A fall on the hand, the computer thrown forward or aside, a knock on the head.
+        cases = [
+            on_screws(s, t, p, a, u, (0.33 * push, 0N, 0N), (0Nm, 0.6 * push * d.limb, 0Nm)),
+            on_screws(s, t, p, a, u, (0N, 0.33 * push, 0N), (-0.6 * push * d.limb, 0Nm, 0.1 * push * d.limb)),
+            [(union(front), (0N, -0.4 * push, -0.4 * push)), (tab, (0N, 0.5 * push, 0N))],
+            [(union(front), (0.4 * push, 0N, 0N)), (tab, (0.3 * push, 0N, 0N))],
+            [(union(rear), (0N, 15N, -15N))]],               // a cable pulled off the power board
+    }
+}
+
+// ---- neck: from the top of the torso to the servo that turns the head ---------------------------------
+fn neck(d, load, margin: Scalar = 1.5) {
+    let s = d.s
+    let t = d.t
+    let p = biped.neck_face(d)
+    let a = biped.up()
+    let u = biped.forward()
+    let z1 = p[2] - servo.seat_front(s, t)
+    let half = servo.seat_half(s) + 2mm
+    let tab = biped.block(-12mm, 12mm, 0mm, t, -12mm, 9mm)
+    return {
+        domain = union(
+            biped.block(-half, half, 0mm, 8mm, 9.5mm, z1), biped.block(-12mm, 12mm, 0mm, 8mm, -12mm, 12mm),
+            biped.block(-half, half, p[1] - servo.seat_end(s), 8mm, z1 - 14mm, z1)),
+        keep = [tab, biped.seat(d, p, a, u)],
+        avoid = concat(
+            [biped.seat_cut(d, p, a, u), body_way(s, t, p, a, u), seat_heads(s, t, p, a, u)],
+            [translate(rotate(cylinder(1.7mm, 40mm), 90deg, X), (h[0], 0mm, h[1] - d.height + 9mm))
+             for h in biped.head_screws(d)],
+            [translate(rotate(cylinder(3.2mm, 40mm), 90deg, X), (h[0], t + 20mm, h[1] - d.height + 9mm))
+             for h in biped.head_screws(d)]),
+        attached = body_core(s, p, a, u),
+        fixed = tab,
+        cases = seat_cases(d, p, a, u, load, neck_loads(), margin),
+    }
+}
+
+// ---- head: the camera on the neck servo -----------------------------------------------------------------
+fn head(d, load, margin: Scalar = 1.5) {
+    let s = d.s
+    let t = d.t
+    let y0 = 3mm - d.eye_r
+    let w = d.camera.width / 2 + 1.5mm
+    let holes = d.camera.holes
+    let posts = [translate(rotate(cylinder(2.2mm, 6mm), 90deg, X), (h[0], y0, d.eye_z + h[1])) for h in holes]
+    let feet = [translate(rotate(cylinder(4mm, t), 90deg, X), (h[0], y0 + t / 2, d.eye_z + h[1])) for h in holes]
+    let push = margin * load
+    return {
+        domain = union(
+            biped.block(-w, w, y0, y0 + t + 1mm, d.eye_z - d.camera.height / 2 - 1mm, 6mm),
+            biped.block(-w, w, y0, s.pad_r, 0mm, 6mm)),
+        keep = concat([servo.pad(s, t)], posts, feet),
+        avoid = concat(
+            [servo.pad_cut(s, t), pad_heads(s, t),
+             // the neck and its servo, when the head turns
+             translate(cylinder(d.eye_r - t - 4mm, 60mm), (0mm, 0mm, -30.3mm))],
+            [translate(rotate(cylinder(0.8mm, 20mm), 90deg, X), (h[0], y0, d.eye_z + h[1])) for h in holes]),
+        fixed = servo.pad(s, t),
+        cases = [[(union(posts), (0.5 * push, 0N, 0N))], [(union(posts), (0N, 0.5 * push, 0N))],
+                 [(union(posts), (0N, 0N, 0.5 * push))]],
+    }
+}

@@ -1,0 +1,60 @@
+// What a printed part needs to know about a servo of catalog.servos: where to
+// screw it, what to cut, how far it reaches. `s` is a servo record.
+//
+// A place is given by the wanted position `p` of the output face, the shaft
+// axis `a` and the direction `u` of the shaft end of the body.
+
+type Vec = (Length, Length, Length)
+type Dir = (Scalar, Scalar, Scalar)
+
+fn cross(a: Dir, b: Dir) -> Dir =
+    (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+// The point at height `z` on the middle axis of a servo whose output face is at `p`.
+fn middle(s, p: Vec, a: Dir, u: Dir, z: Length) -> Vec =
+    (p[0] - (s.face_z - z) * a[0] - s.shaft_x * u[0],
+     p[1] - (s.face_z - z) * a[1] - s.shaft_x * u[1],
+     p[2] - (s.face_z - z) * a[2] - s.shaft_x * u[2])
+
+// Anything drawn in the servo's frame, moved to that place.
+fn at(s, shape: Solid, p: Vec, a: Dir, u: Dir) -> Solid =
+    place(shape, middle(s, p, a, u, 0mm), u, cross(a, u))
+
+// ---- the seat: a plate under the ears, or over the output side ------------------
+fn eared(s) -> Bool = s.mount == "ears"
+fn seat_half(s) -> Length = if eared(s) then s.width / 2 + 3.1mm else s.hub_r + 3.5mm
+// How far the seat goes from the shaft axis: past the shaft end, and the other way.
+fn seat_end(s) -> Length = if eared(s) then s.span / 2 + 0.45mm - s.shaft_x else s.hub_r + 3.5mm
+fn seat_rear(s) -> Length = (if eared(s) then s.span / 2 + 0.45mm else s.length / 2) + s.shaft_x
+// Behind the output face: the far side of the plate, and the near one.
+fn seat_back(s, t: Length) -> Length = s.face_z - s.seat_z + (if eared(s) then t else 0mm)
+fn seat_front(s, t: Length) -> Length = seat_back(s, t) - t
+
+fn seat_plate(s, t: Length) -> Solid {
+    let r = seat_half(s)
+    let c = s.span / 2 + 0.45mm - r
+    let z = s.face_z - (seat_back(s, t) + seat_front(s, t)) / 2
+    return translate(
+        if eared(s)
+        then union(box(2 * c, 2 * r, t), translate(cylinder(r, t), (c, 0mm, 0mm)),
+                   translate(cylinder(r, t), (-c, 0mm, 0mm)))
+        else union(translate(box(s.length / 2 + s.shaft_x, s.width, t),
+                             (s.shaft_x / 2 - s.length / 4, 0mm, 0mm)),
+                   translate(cylinder(r, t), (s.shaft_x, 0mm, 0mm))),
+        (0mm, 0mm, z))
+}
+
+// To subtract from the seat: the body (or the horn) with `play` around it, and the screws.
+fn seat_cut(s, t: Length, play: Length = 0.2mm) -> Solid {
+    let z = s.face_z - (seat_back(s, t) + seat_front(s, t)) / 2
+    return union(concat(
+        [if eared(s)
+         then translate(box(s.length + 2 * play, s.width + 2 * play, t + 1mm), (0mm, 0mm, z))
+         else translate(cylinder(s.hub_r + 0.5mm, t + 1mm), (s.shaft_x, 0mm, z))],
+        [translate(cylinder(s.screw_r, t + 1mm), (q[0], q[1], z)) for q in s.screws]))
+}
+
+// ---- the child: a pad on the output face, from z = 0 to t along the shaft -------
+fn pad(s, t: Length) -> Solid = translate(cylinder(s.pad_r, t), (0mm, 0mm, t / 2))
+fn pad_cut(s, t: Length) -> Solid =
+    union([translate(cylinder(s.pad_screw_r, t + 2mm), (q[0], q[1], t / 2)) for q in s.pad_screws])

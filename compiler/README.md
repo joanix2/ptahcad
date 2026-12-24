@@ -14,6 +14,7 @@ uv run ptahcad kinematics examples/hinge.ptah --pose pivot=90deg
 uv run ptahcad sim examples/two_servo_arm.ptah --out build/sim
 uv run ptahcad generate examples/support_tube.ptah support --out build/shapes   # design génératif
 uv run ptahcad firmware examples/demo_board.ptah      # le programme d'une carte, essayé sur une puce simulée
+uv run ptahcad check examples/mini_bipede.ptah        # le bipède qui marche, voir examples/mini_bipede/README.md
 make check                     # lint, types, architecture, tests et couverture
 ```
 

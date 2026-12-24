@@ -6,6 +6,10 @@ Conception déclarative de pièces, de mécanismes et de robots, de la descripti
 
 Un programme `.ptah` ne dessine pas une pièce : il décrit l'**ensemble des géométries admissibles** (paramètres, inconnues, contraintes, objectifs). Le compilateur vérifie le programme, délègue chaque problème à un solveur spécialisé (Z3, SymPy, SolveSpace, OpenCascade, MuJoCo), et dit explicitement ce qu'il n'a pas pu faire. Le texte reste la seule source de vérité : le code, les blocs, l'esquisse 2D et la vue 3D en sont des projections.
 
+![Le bipède de l'exemple marche dans MuJoCo, avec ses pièces optimisées et sa marche apprise](docs/images/bipede-marche.gif)
+
+*Un bipède de 15 servos écrit en PtahCAD, qui marche dans MuJoCo : pièces trouvées par optimisation topologique, marche apprise par renforcement. Les deux résultats sont livrés : [l'essayer sans rien recalculer](compiler/examples/mini_bipede/README.md).*
+
 ```
 compiler/   Compilateur Python : DSL Lark typé avec unités, contraintes, esquisses SolveSpace,
             CAO build123d (STEP/STL), assemblages, simulation MuJoCo, boîtes à découpe laser (SVG),
@@ -62,6 +66,14 @@ PTAHCAD_HOST=0.0.0.0 make serve-online
 | `PTAHCAD_ADMIN_NAME`, `PTAHCAD_ADMIN_PASSWORD` | Premier administrateur, pour un serveur monté depuis son environnement (conteneur) : créé au démarrage seulement s'il n'existe pas, donc un mot de passe changé ensuite à la main reste. |
 
 ## Le studio
+
+| | |
+|---|---|
+| ![Le programme et les fichiers qu'il produit](docs/images/programme.png) **Le programme**, et les fichiers qu'il produit | ![Un coffret à couvercle ouvert par un curseur](docs/images/assemblage.png) **L'assemblage** : chaque liaison a son curseur |
+| ![Une esquisse entièrement contrainte](docs/images/esquisse.png) **L'esquisse** contrainte, résolue par SolveSpace | ![Un support colorié par contrainte](docs/images/design-generatif.png) **Le design génératif** : la matière qui travaille peu est retirée |
+| ![Les composants d'une carte et leurs liaisons](docs/images/carte-placement.png) **La carte électronique** : liaisons et croisements | ![Les courbes de tension et de courant](docs/images/carte-simulation.png) **Sa simulation**, contrôlée par ngspice |
+
+Ces captures viennent des exemples `two_servo_arm`, `coffret`, `support_tube` et `demo_board` de `compiler/examples/`.
 
 L'écran a cinq onglets (Scan, Modélisation, Optimisation, Simulation, Usinage) et, à droite, l'agent (comme un copilote).
 

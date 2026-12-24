@@ -404,10 +404,14 @@ component jetson {
 - `mesh(file)` : un `Solid` lu dans un fichier STL (binaire ou ASCII), OBJ ou PLY (ASCII ou binaire petit-boutiste), en millimètres. Cherché dans `PTAHCAD_MESH_PATH` (dossiers séparés par `:`), puis `compiler/library`, puis le dossier courant ; `..` est refusé. Le maillage doit être fermé et orienté vers l'extérieur : `E_MESH_NOT_CLOSED`, `E_MESH_INVALID`, `E_MESH_NOT_FOUND`, `E_MESH_FORMAT`. L'onglet Scan du studio produit de tels fichiers à partir d'un scan brut.
 - `keep_clear = Solide` (au plus une fois par `part` ou `component`, `E_DUPLICATE_KEEP_CLEAR`) : l'espace, dans le repère de la pièce, qu'aucune autre instance d'un assemblage ne doit occuper (prises, sortie d'air, câbles). `ptahcad build` le vérifie au repos et à chaque limite de chaque liaison : `W_ASM_KEEP_CLEAR`, avec le volume qui entre.
 
-## Catalogue : la bibliothèque `catalog`
+## Catalogue et robots : les bibliothèques `catalog` et `robots`
 
 - `catalog.servos`, `catalog.computers`, `catalog.batteries`, `catalog.sensors`, `catalog.mechanics`, `catalog.modules` : une fonction par objet, qui rend un enregistrement (forme, masse, vis, puis couple, vitesse, tension et courant, ou capacité et décharge). Le champ `estimated` nomme ce qui n'a pas de source et doit être mesuré sur la pièce. `batteries.pack(b, series, parallel)` assemble des batteries identiques et `batteries.packs(b, most)` donne tous les assemblages possibles : le dimensionnement compte alors les batteries. `servos.all()` et `batteries.all()` donnent les listes, du plus léger au plus lourd.
 - `catalog.modules` : modules électroniques tout faits (carte moteurs SKR Pico, convertisseur 5 V, anneau de LED, microrupteur). Les caméras `rpi_camera_3` et `rpi_camera_3_wide` de `catalog.sensors` portent leur optique : focale, ouverture, taille d'un pixel, champs, mise au point la plus proche.
+- `robots.biped` : la géométrie d'un bipède de 15 servos à partir d'un servo, d'un ordinateur, d'une batterie et d'une caméra.
+- `robots.sizing` : `needs(autonomy, walk, ...)` dit ce qu'on demande ; `size(servo, computer, battery, camera, need)` calcule masse, efforts, courants et marges (`checks.torque`, `.speed`, `.autonomy`, `.current`, `.plug`, `.cells`, `.servo_voltage`, `.computer_voltage`, à garder au-dessus de 1) ; `best(candidates(...))` rend le robot le plus léger qui passe.
+- `robots.power` : la carte des moteurs (`design`) : protection des batteries, un fusible électronique et un bus par membre, microcontrôleur, centrale inertielle, arrêt d'urgence ; `trial` décrit la marche, le court-circuit d'une jambe et l'arrêt d'urgence pour `simulate`. `robots.shapes` : chaque pièce imprimée comme un problème pour `generate`, avec les efforts mesurés pendant la marche.
+- Exemple : `examples/mini_bipede.ptah`. Changer d'ordinateur est une ligne ; servos, batterie, géométrie, carte et efforts suivent.
 
 ## Design génératif
 

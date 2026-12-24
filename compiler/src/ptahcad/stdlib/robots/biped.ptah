@@ -1,0 +1,355 @@
+// A small biped with five servos per leg (hip roll, hip pitch, knee, ankle
+// pitch, ankle roll), two per arm and one in the neck, that turns the camera. Every size follows the bought parts:
+// `layout` computes them from a servo, a computer and a battery (records of
+// catalog.*), and each printed part is a function of that layout `d`.
+//
+// Axes: X to the robot's left, Y to the rear, Z up. A moving part is drawn with
+// its origin on the output face of the servo that drives it. `side` is 1 for
+// the left and -1 for the right: a part is the mirror image of the other one.
+
+import robots.servo
+import robots.power
+import mech.profiles
+
+type Vec = (Length, Length, Length)
+type Dir = (Scalar, Scalar, Scalar)
+
+// `t`: wall; `limb_scale`: longer limbs than the shortest ones that clear the servos.
+// With SG90 servos and the Jetson Orin Nano, these rules give back the sizes of
+// examples/mini_biped of the first ptahcad (limbs of 65 mm, shoulders of 190 mm).
+fn layout(s, computer, battery, camera, t: Length = 3mm, limb_scale: Scalar = 1) = {
+    s = s, t = t,
+    // legs
+    spacing = 2 * hip_half(s, limb_scale),
+    drop = servo.seat_rear(s) + 11mm,                       // clear of the driving servo
+    limb = 2 * limb_scale * (servo.seat_rear(s) + 11mm),
+    front = 0.67 * s.face_z,                                // roll faces, ahead of the pitch axes
+    hip_drop = servo.seat_end(s) + s.width / 2 + 0.6 * s.face_z,
+    ankle_drop = servo.seat_rear(s) + ankle_room(s),
+    ankle_z = servo.seat_end(s) + t + 2mm,
+    foot_w = 1.6 * s.face_z, foot_l = 2.44 * (servo.seat_rear(s) + 11mm),
+    forearm = 1.7 * (servo.seat_rear(s) + 11mm),
+    // trunk
+    deck = servo.seat_rear(s) + t + 1.2mm,
+    pack = battery, pack_y = 0.33 * s.face_z + 4.6mm + battery.width / 2,
+    sbc = computer, board_y = 22mm, back_y = 26mm, board_z = computer.height / 2 + 1mm,
+    half_w = max(computer.width / 2 + 2mm, 46mm),
+    height = trunk(s, computer),
+    shoulder_z = 0.6 * trunk(s, computer),
+    shoulders = 2 * (s.face_z + s.tail + max(max(computer.width / 2 + 2mm, 46mm) + 11mm,
+                                    hip_half(s, limb_scale) + servo.seat_half(s) + 5mm)),
+    // neck and head: the servo stands on the torso, its long side to the rear
+    neck_y = 25mm - servo.seat_rear(s), neck_z = 3mm + s.tail + s.face_z,
+    camera = camera, eye_r = sqrt(servo.seat_end(s)^2 + servo.seat_half(s)^2) + 2mm + t + 3mm,
+    eye_z = -camera.height / 2 - 2mm,
+}
+// Height of the torso: the computer, the shoulders, or the power board under the neck.
+fn trunk(s, computer) -> Length =
+    max(computer.height + 7mm, 2.2 * servo.seat_half(s) + 40mm, power.height() + 29mm)
+// Half the distance between the hips: the ankles' servos must not meet when one leg
+// leans inward by 8 deg. It is also the lever of the hip roll torque: keep it short.
+fn hip_half(s, limb_scale: Scalar) -> Length =
+    s.face_z + s.tail + 0.5mm + sin(8deg) / 2 * (servo.seat_end(s) + s.width / 2 + 0.6 * s.face_z
+                                        + 4 * limb_scale * (servo.seat_rear(s) + 11mm))
+// Between the two ankle axes: room to tilt the foot by 30 deg under the shin.
+fn ankle_room(s) -> Length =
+    ((if servo.eared(s) then s.width / 2 else servo.seat_half(s)) + 0.6mm + 0.33 * s.face_z * sin(30deg))
+    / cos(30deg)
+
+// Height of the hip roll axes above the ground, and total height to the top of the head.
+fn hip_height(d) -> Length = d.ankle_z + d.ankle_drop + 2 * d.limb + d.hip_drop
+fn total_height(d) -> Length = hip_height(d) + d.deck + d.height + d.neck_z + d.t
+fn deck_screws(d) = [(-33mm, 35mm), (33mm, 35mm), (-10mm, 38mm), (10mm, 38mm)]
+fn head_screws(d) = [(-7mm, d.height - 14mm), (7mm, d.height - 14mm)]
+fn board_posts(d) = [(h[0], d.board_z + h[1]) for h in d.sbc.holes]
+
+// ---- where the servos go ----------------------------------------------------------
+// Pitch servos point outward; the legs' bodies lie to the rear, the shoulders'
+// stand up. Roll servos point forward and stand up.
+fn pitch_axis(side: Scalar) -> Dir = (side, 0, 0)
+fn forward() -> Dir = (0, -1, 0)
+fn up() -> Dir = (0, 0, 1)
+fn down() -> Dir = (0, 0, -1)
+
+fn limb_face(d) -> Vec = (0mm, 0mm, -d.limb)                     // next servo of a limb
+fn hip_face(d) -> Vec = (0mm, d.front, -d.hip_drop)              // hip pitch, from hip roll
+fn ankle_face(d) -> Vec = (0mm, -d.front, -d.ankle_drop)         // ankle roll, from ankle pitch
+fn pelvis_face(d, side: Scalar) -> Vec = (side * d.spacing / 2, -d.front, 0mm)
+fn shoulder_face(d, side: Scalar) -> Vec = (side * d.shoulders / 2, 0mm, d.shoulder_z)
+
+// Origin of the interface of the parent where such a servo is screwed.
+fn seat_point(d, p: Vec, a: Dir, u: Dir) -> Vec = servo.middle(d.s, p, a, u, d.s.seat_z)
+
+fn seat(d, p: Vec, a: Dir, u: Dir) -> Solid = servo.at(d.s, servo.seat_plate(d.s, d.t), p, a, u)
+fn seat_cut(d, p: Vec, a: Dir, u: Dir) -> Solid = servo.at(d.s, servo.seat_cut(d.s, d.t), p, a, u)
+
+// ---- small shapes ------------------------------------------------------------------
+fn block(x0: Length, x1: Length, y0: Length, y1: Length, z0: Length, z1: Length) -> Solid =
+    translate(box(abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)),
+              ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+fn on_pitch(shape: Solid, side: Scalar) -> Solid = rotate(shape, side * 90deg, Y)
+fn on_roll(shape: Solid) -> Solid = rotate(shape, 90deg, X)
+// Vertical triangle or polygon in the YZ plane, thickness t around x.
+fn rib_yz(points, x: Length, t: Length) -> Solid =
+    place(extrude(polygon(points), t), (x - t / 2, 0mm, 0mm), (0, 1, 0), (0, 0, 1))
+
+// ---- legs and arms -------------------------------------------------------------------
+// Thigh, shin or upper arm: hangs from a pitch servo and carries the next one.
+// The outer wall passes the driving servo; a bridge brings the load to the seat
+// of the driven one, out of the reach of the driving servo's body.
+fn limb(d, side: Scalar) -> Solid {
+    let t = d.t
+    let w = d.s.pad_r
+    let back = servo.seat_back(d.s, t)
+    let front = servo.seat_front(d.s, t)
+    return difference(
+        union(
+            on_pitch(servo.pad(d.s, t), side),
+            block(0mm, side * t, -w, w, -d.drop - t, 0mm),
+            block(side * t, -side * back, -w, w, -d.drop - t, -d.drop),
+            block(-side * front, -side * back, -w, w, -d.limb, -d.drop),
+            seat(d, limb_face(d), pitch_axis(side), forward())
+        ),
+        seat_cut(d, limb_face(d), pitch_axis(side), forward()),
+        on_pitch(servo.pad_cut(d.s, t), side)
+    )
+}
+
+// A limb whose servos lie the way one chooses. `u0` and `u1` point to the shaft end
+// of the body of the driving servo and of the driven one, as in seat_point: down()
+// lays the body along the limb, above its axis; forward() lays it flat, to the rear.
+// `length`: from axis to axis, at least link_min.
+fn reach_below(s, u: Dir) -> Length = if u[2] < -0.5 then servo.seat_end(s) else servo.seat_rear(s)
+fn reach_above(s, u: Dir) -> Length = if u[2] < -0.5 then servo.seat_rear(s) else servo.seat_half(s)
+fn link_drop(s, u0: Dir) -> Length = reach_below(s, u0) + 4mm
+fn link_min(s, t: Length, u0: Dir, u1: Dir) -> Length = link_drop(s, u0) + t + reach_above(s, u1)
+fn link(d, side: Scalar, length: Length, u0: Dir, u1: Dir) -> Solid {
+    let t = d.t
+    let w = d.s.pad_r
+    let back = servo.seat_back(d.s, t)
+    let front = servo.seat_front(d.s, t)
+    let drop = link_drop(d.s, u0)
+    let p = (0mm, 0mm, -length)
+    return difference(
+        union(
+            on_pitch(servo.pad(d.s, t), side),
+            block(0mm, side * t, -w, w, -drop - t, 0mm),
+            block(side * t, -side * back, -w, w, -drop - t, -drop),
+            block(-side * front, -side * back, -w, w, -length, -drop),
+            seat(d, p, pitch_axis(side), u1)
+        ),
+        seat_cut(d, p, pitch_axis(side), u1),
+        on_pitch(servo.pad_cut(d.s, t), side)
+    )
+}
+
+// Turned by the hip roll servo, carries the hip pitch servo.
+fn hip_carrier(d, side: Scalar) -> Solid {
+    let t = d.t
+    let w = d.s.pad_r
+    let back = servo.seat_back(d.s, t)
+    let foot_x = max(back - 6mm, w)
+    return difference(
+        union(
+            on_roll(servo.pad(d.s, t)),
+            translate(rotate(profiles.disc_hull((0mm, 0mm), (-side * foot_x, -d.hip_drop), w, 6.5mm, t),
+                             90deg, X), (0mm, -t / 2, 0mm)),
+            block(-side * servo.seat_front(d.s, t), -side * back, -t, d.front, -d.hip_drop - w, -d.hip_drop + w),
+            seat(d, hip_face(d), pitch_axis(side), forward())
+        ),
+        seat_cut(d, hip_face(d), pitch_axis(side), forward()),
+        on_roll(servo.pad_cut(d.s, t))
+    )
+}
+
+// Turned by the ankle pitch servo, carries the ankle roll servo.
+fn ankle_carrier(d, side: Scalar) -> Solid {
+    let t = d.t
+    let w = d.s.pad_r
+    let y0 = servo.seat_front(d.s, t) - d.front              // front of the seat plate
+    let top = -d.ankle_drop + servo.seat_rear(d.s) + 0.2mm    // just above the roll servo
+    let x0 = min(6mm, servo.seat_front(d.s, t) - 0.3mm)
+    return difference(
+        union(
+            on_pitch(servo.pad(d.s, t), side),
+            block(0mm, side * t, -w, w, top, 0mm),
+            block(-side * x0, side * w, y0, w, top, top + t),
+            block(-side * x0, side * w, y0, y0 + t, -d.ankle_drop + d.s.shaft_x, top + t),
+            seat(d, ankle_face(d), forward(), down())
+        ),
+        seat_cut(d, ankle_face(d), forward(), down()),
+        on_pitch(servo.pad_cut(d.s, t), side)
+    )
+}
+
+// Foot, turned by the ankle roll servo; the sole is flat and centred under the leg.
+fn foot(d) -> Solid {
+    let t = d.t
+    let w = d.s.pad_r
+    let toe = d.foot_l / 2 - d.front
+    let rib = [(-toe + 2mm, -d.ankle_z + 1mm), (-1mm, -d.ankle_z + 1mm), (-1mm, -3mm)]
+    return difference(
+        union(
+            on_roll(servo.pad(d.s, t)),
+            block(-w, w, -t, 0mm, -d.ankle_z, 0mm),
+            block(-d.foot_w / 2, d.foot_w / 2, -toe, d.foot_l - toe, -d.ankle_z, -d.ankle_z + t),
+            rib_yz(rib, w - t / 2, t), rib_yz(rib, t / 2 - w, t)
+        ),
+        on_roll(servo.pad_cut(d.s, t))
+    )
+}
+
+// Forearm: a flat blade ending in a rounded hand.
+fn forearm(d, side: Scalar) -> Solid = difference(
+    place(profiles.disc_hull((0mm, 0mm), (0mm, -d.forearm), d.s.pad_r, 0.75 * d.s.pad_r, d.t),
+          (side * d.t / 2, 0mm, 0mm), (0, 1, 0), (0, 0, 1)),
+    on_pitch(servo.pad_cut(d.s, d.t), side)
+)
+
+// ---- trunk ---------------------------------------------------------------------------
+// Pelvis, origin between the hip roll axes, in the plane of the pitch axes: a wall
+// for both hip roll servos, a deck for the torso and a sleeve for the battery.
+fn pelvis(d) -> Solid {
+    let t = d.t
+    let y0 = servo.seat_front(d.s, t) - d.front
+    let x = d.spacing / 2 + servo.seat_half(d.s)
+    let b = d.pack
+    let m = 1.6mm                                            // wall of the sleeve
+    let c = 0.4mm                                            // play around the battery
+    let in_w = b.width / 2 + c
+    let top = d.deck - t
+    let low = top - b.height - 2 * c
+    let l = 0.4 * b.length
+    return difference(
+        union(concat(
+            [seat(d, pelvis_face(d, side), forward(), down()) for side in [-1, 1]],
+            [block(-x, x, y0, y0 + t, 0mm, d.deck),
+             block(-x, x, y0, 12mm, top, d.deck),
+             block(-46mm, 46mm, y0, max(d.pack_y + in_w + m, 46mm), top, d.deck),
+             block(-l, l, d.pack_y - in_w - m, d.pack_y + in_w + m, low - m, top)])),
+        concat(
+            [seat_cut(d, pelvis_face(d, side), forward(), down()) for side in [-1, 1]],
+            [block(-l - 1mm, l + 1mm, d.pack_y - in_w, d.pack_y + in_w, low, top),
+             block(-l + 8mm, l - 8mm, d.pack_y - in_w + 5mm, d.pack_y + in_w - 5mm, low - 3mm, low + 1mm)],
+            [translate(cylinder(1.25mm, 3 * t), (p[0], p[1], d.deck - t / 2)) for p in deck_screws(d)])
+    )
+}
+fn pack_point(d) -> Vec = (0mm, d.pack_y, d.deck - d.t - 0.4mm - d.pack.height / 2)
+
+// Torso, origin on the pelvis deck: a back plate that holds the computer on
+// stand-offs and both shoulder servos.
+fn torso(d) -> Solid {
+    let t = d.t
+    let depth = d.back_y + t
+    let ears = d.shoulders / 2 - servo.seat_front(d.s, t)
+    let z0 = d.shoulder_z - 6mm
+    let z1 = d.shoulder_z + 0.75 * servo.seat_rear(d.s)
+    let outline = [(-42mm, 0mm), (42mm, 0mm), (d.half_w, 14mm), (ears, z0), (ears, z1),
+                   (d.half_w, d.height), (-d.half_w, d.height), (-ears, z1), (-ears, z0),
+                   (-d.half_w, 14mm)]
+    let side = power.width() / 2 + 2.5mm                     // ribs, on each side of the power board
+    let post = rotate(cylinder(3mm, d.back_y - d.board_y + 1mm), 90deg, X)
+    let bore = rotate(cylinder(1.25mm, 20mm), 90deg, X)
+    let rear_post = rotate(cylinder(3mm, power_gap() + 1mm), 90deg, X)
+    let rib = [(depth - 1mm, 1mm), (depth + 16mm, 1mm), (depth - 1mm, 34mm)]
+    return difference(
+        union(concat(
+            [profiles.xz_plate(outline, d.back_y, t),
+             block(-side - t / 2, side + t / 2, d.back_y, depth + 17mm, 0mm, t),
+             rib_yz(rib, side, t), rib_yz(rib, -side, t)],
+            [translate(rear_post, (p[0], depth + power_gap() / 2 - 0.5mm, p[1])) for p in power_posts(d)],
+            [translate(post, (p[0], (d.back_y + d.board_y + 1mm) / 2, p[1])) for p in board_posts(d)],
+            [seat(d, shoulder_face(d, side), pitch_axis(side), down()) for side in [-1, 1]],
+            [block(side * (ears - t), side * ears, 0mm, depth, z0, z1) for side in [-1, 1]])),
+        concat(
+            [seat_cut(d, shoulder_face(d, side), pitch_axis(side), down()) for side in [-1, 1]],
+            [translate(bore, (p[0], d.back_y, p[1])) for p in concat(board_posts(d), head_screws(d))],
+            [translate(bore, (p[0], depth + 4mm, p[1])) for p in power_posts(d)],
+            [translate(cylinder(1.7mm, 3 * t), (p[0], p[1], t / 2)) for p in deck_screws(d)],
+            // Windows behind a large board: air and weight.
+            [block(x - 12mm, x + 12mm, d.back_y - 1mm, depth + 1mm, 0.25 * d.height, 0.7 * d.height)
+             for x in [-16mm, 16mm] if d.sbc.width > 90mm])
+    )
+}
+fn head_point(d) -> Vec = (0mm, d.back_y + d.t, d.height - 9mm)
+
+// The power and bus board (robots.power), upright on the rear of the torso.
+fn power_gap() = 8mm
+fn power_z() = 5mm + power.height() / 2
+fn power_posts(d) = [(q[0], power_z() + q[1]) for q in power.screws()]
+fn power_point(d) -> Vec = (0mm, d.back_y + d.t + power_gap(), power_z())
+
+// Neck, origin at head_point: a tab behind the torso plate that rises behind the
+// servo and carries its seat. The servo turns the head around a vertical axis.
+fn neck_face(d) -> Vec = (0mm, d.neck_y - d.back_y - d.t, 9mm + d.neck_z)
+fn neck(d) -> Solid {
+    let t = d.t
+    let f = neck_face(d)
+    let z0 = f[2] - servo.seat_back(d.s, t)                  // seat plate
+    let z1 = f[2] - servo.seat_front(d.s, t)
+    let w = max(d.s.width / 2, 10mm)
+    return difference(
+        union(
+            block(-w, w, 0mm, t, 9.5mm, z1), block(-12mm, 12mm, 0mm, t, -12mm, 12mm),
+            block(-w, w, 1mm - 4mm - t, t, z0, z1),
+            servo.at(d.s, servo.seat_plate(d.s, t), f, up(), forward())
+        ),
+        concat([servo.at(d.s, servo.seat_cut(d.s, t), f, up(), forward())],
+               [translate(rotate(cylinder(1.7mm, 4 * t), 90deg, X), (p[0], t / 2, p[1] - d.height + 9mm))
+                for p in head_screws(d)])
+    )
+}
+
+// Head, origin on the output face of the neck servo: a pad, an arm over the servo
+// and a plate for the camera, whose board has its back at eye_r ahead of the axis.
+fn head(d) -> Solid {
+    let t = d.t
+    let gap = 3mm                                            // for the ribbon connector
+    let y0 = gap - d.eye_r
+    let post = rotate(cylinder(2.2mm, gap + 1mm), 90deg, X)
+    let holes = d.camera.holes
+    let w = d.camera.width / 2 + 1.5mm
+    return difference(
+        union(concat(
+            [servo.pad(d.s, t),
+             block(-d.s.pad_r, d.s.pad_r, y0, 0mm, 0mm, t),
+             block(-w, w, y0, y0 + t, d.eye_z - d.camera.height / 2 - 1mm, t)],
+            [translate(post, (p[0], y0 - gap / 2 + 0.5mm, d.eye_z + p[1])) for p in holes])),
+        concat(
+            [servo.pad_cut(d.s, t)],
+            [translate(rotate(cylinder(0.8mm, 20mm), 90deg, X), (p[0], y0, d.eye_z + p[1])) for p in holes])
+    )
+}
+fn eye_point(d) -> Vec = (0mm, -d.eye_r, d.eye_z)
+
+// ---- mass of the printed parts, before drawing them -----------------------------------
+// Areas of the walls times their thickness. Good to about 10 % of the volumes of
+// the CAD parts (tests/integration/test_biped.py); enough to choose components.
+fn seat_area(s) -> Area =
+    2 * servo.seat_half(s) * (servo.seat_end(s) + servo.seat_rear(s))
+    - (if servo.eared(s) then s.length * s.width else 3.14 * s.hub_r^2)
+fn leg_volume(d) -> Volume {
+    let w = 2 * d.s.pad_r
+    let back = servo.seat_back(d.s, d.t)
+    let limb = w * (d.drop + back + d.limb - d.drop + d.t) + 0.8 * seat_area(d.s)
+    let hip = w * (d.hip_drop + d.front) + 0.8 * seat_area(d.s)
+    let ankle = w * ((d.ankle_drop - servo.seat_rear(d.s)) + 2 * d.t + w / 2 + d.s.shaft_x) + 0.8 * seat_area(d.s)
+    let foot = d.foot_w * d.foot_l + w * d.ankle_z
+    return d.t * (2 * limb + hip + ankle + foot)
+}
+fn arm_volume(d) -> Volume = d.t * (
+    2 * d.s.pad_r * (d.limb + d.t + servo.seat_back(d.s, d.t)) + 0.8 * seat_area(d.s)
+    + 1.75 * d.s.pad_r * (d.forearm + d.s.pad_r))
+fn trunk_volume(d) -> Volume {
+    let x = d.spacing + 2 * servo.seat_half(d.s)
+    let pelvis = 2 * seat_area(d.s) + x * d.deck * 0.7 + x * (12mm + d.front) * 0.8 + 92mm * 40mm
+        + 0.8 * d.pack.length * (d.pack.width + 2 * d.pack.height) * 0.6
+    let torso = 2 * d.half_w * d.height * (if d.sbc.width > 90mm then 0.8 else 0.95) + (power.width() + 8mm) * 20mm
+        + 2 * seat_area(d.s) + 1.6 * (d.shoulders / 2 - d.half_w) * servo.seat_rear(d.s)
+        + 1.6 * d.back_y * servo.seat_rear(d.s)
+    let neck = 2 * d.s.pad_r * (d.neck_z + 14mm + servo.seat_rear(d.s)) + 0.5 * seat_area(d.s)
+    let head = 2 * d.s.pad_r * d.eye_r + (d.camera.width + 3mm) * (d.camera.height + 4mm)
+    return d.t * (pelvis + torso + neck + head) + 4000mm^3
+}
+fn printed_mass(d, density: Density = 1240kg/m^3) -> Mass =
+    density * (2 * leg_volume(d) + 2 * arm_volume(d) + trunk_volume(d))

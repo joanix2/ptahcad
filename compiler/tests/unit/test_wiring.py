@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from ptahcad.api import CompileResult, check_source, wiring
@@ -147,3 +149,18 @@ def test_a_motor_without_a_plug_does_not_go_unseen() -> None:
     lighting = "    cable lighting = [card.J2, light.supply]\n"
     result = _check((plug, ""), (limb, ""), (lamp, ""), (lighting, ""))
     assert "shoulder (turn), elbow (bend)" in _only(result, "W_WIRING_MISSING")
+
+
+def test_the_biped_wires_all_its_motors() -> None:
+    path = Path(__file__).parents[2] / "examples" / "mini_bipede.ptah"
+    source = path.read_text(encoding="utf-8")
+    result = check_source(source, str(path))
+    assert result.diagnostics == ()
+    cables = wiring(result)["robot"]
+    counts = {c.label: len(c.places) for c in cables if "motor" in c.places[0].instance}
+    assert counts == {"LEFT LEG": 5, "RIGHT LEG": 5, "LEFT ARM": 2, "RIGHT ARM": 2, "NECK": 1}
+    assert result.typed is not None
+    turning = [j for a in result.typed.assemblies for j in a.joints if j.kind == "revolute"]
+    assert sum(counts.values()) == len(turning) == 15
+    short = check_source(source.replace(", motor_elbow_r.bus]", "]"), str(path))
+    assert [d.code for d in short.diagnostics] == ["E_PLUG_UNCONNECTED"]

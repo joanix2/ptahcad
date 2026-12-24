@@ -1,0 +1,51 @@
+[
+ {
+  "caption": "Départ : il essaie au hasard",
+  "policy": "examples/mini_bipede/marche/etapes/00000.npz",
+  "seconds": 4,
+  "robots": 9,
+  "explore": true,
+  "azimuth": 130
+ },
+ {
+  "caption": "40 secondes d'entraînement",
+  "policy": "examples/mini_bipede/marche/etapes/00010.npz",
+  "seconds": 4,
+  "robots": 9,
+  "explore": true,
+  "azimuth": 130
+ },
+ {
+  "caption": "2 minutes : il tient debout, sans avancer",
+  "policy": "examples/mini_bipede/marche/etapes/00030.npz",
+  "seconds": 4,
+  "robots": 9,
+  "explore": true,
+  "azimuth": 130
+ },
+ {
+  "caption": "4 minutes : il piétine en tremblant",
+  "policy": "examples/mini_bipede/marche/etapes/00070.npz",
+  "seconds": 5,
+  "azimuth": 120
+ },
+ {
+  "caption": "6 minutes : ses premiers pas",
+  "policy": "examples/mini_bipede/marche/etapes/00100.npz",
+  "seconds": 5,
+  "azimuth": 120
+ },
+ {
+  "caption": "12 minutes : il marche",
+  "policy": "examples/mini_bipede/marche/etapes/00200.npz",
+  "seconds": 6,
+  "azimuth": 120
+ },
+ {
+  "caption": "39 minutes : poussé, il garde l'équilibre",
+  "policy": "examples/mini_bipede/marche/politique.npz",
+  "seconds": 6,
+  "push": 1.0,
+  "azimuth": 120
+ }
+]

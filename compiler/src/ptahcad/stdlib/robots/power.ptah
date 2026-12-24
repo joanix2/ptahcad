@@ -1,0 +1,443 @@
+// The electronics of a walking robot on one board: the batteries come in one by one,
+// a protector watches each cell, four electronic fuses feed the legs, the arms and the
+// computer, and a microcontroller drives the 15 servos on five independent buses.
+//
+//   batteries -> protector U1 + Q1, fuse F1 -> VSYS -> U2 left leg, U3 right leg,
+//                                                   -> U4 arms and neck, U5 computer
+//   computer -> USB-C -> U7 STM32G474 -> five half-duplex buses of 1 Mbaud -> servos
+//
+// One bus per limb: a cycle of orders and answers takes 2 ms instead of 6 for the 15
+// servos on one wire, and a cut cable stops one limb. The emergency stop opens the line
+// that switches the servos' fuses on: it cuts their power without the program, and leaves
+// the computer running.
+//
+//   servo_direct     1: the battery feeds the servos; 0: a regulator module does,
+//                    wired on pads W1 to W4
+//   computer_direct  1: the battery feeds the computer; 0: 5 V, 3 A made here, on the
+//                    back of the board
+//
+// Board frame: seen from the parts' side, x to the right, y up. On the back of the
+// robot, x > 0 is its right side.
+
+import pcb.layout as pcb
+import pcb.parts as pp
+import pcb.chips as chips
+import pcb.circuit as e
+import pcb.values as v
+
+type Place = (Length, Length)
+
+fn width() = 92mm
+fn height() = 62mm
+fn screws() = [(-42.5mm, -27.5mm), (42.5mm, -27.5mm), (-42.5mm, 27.5mm), (42.5mm, 27.5mm)]
+fn mass() = 45g                          // 17 g of FR4; estimated: parts and solder
+
+// ---- protections ---------------------------------------------------------------------------
+// Each branch holds its current at 18 A / R(kohm), and cuts it after 162 ms: 2.9 A for a
+// leg, whose cable carries 3 A (Molex 5264, 22 AWG), and for the computer. The arms get
+// 1.5 A when all the branches blocked would ask more than `flow`, what the battery can
+// give all the time.
+fn ratings(flow: Current) {
+    let strong = flow >= 12A
+    let leg = 6.19kohm
+    let arms = if strong then 6.19kohm else 12kohm
+    return {
+        strong = strong, leg_r = leg, arms_r = arms, host_r = leg,
+        leg = chips.tps16630_limit(leg), arms = chips.tps16630_limit(arms), host = chips.tps16630_limit(leg),
+        servos = 2 * chips.tps16630_limit(leg) + chips.tps16630_limit(arms),
+    }
+}
+fn shunt() = 5mohm                       // the protector cuts at 60 mV after 180 ms: 12 A
+fn trip() = 60mV / shunt()
+fn soft_start() = 22nF                   // of the fuses: their output rises in 5 ms
+fn bulk() = 470uF                        // on each servo rail
+// Filling the bulk capacitor when a branch is switched on.
+fn inrush(v: Voltage) = bulk() * v / chips.tps16630_rise(soft_start(), v)
+
+// ---- parts of its own ---------------------------------------------------------------------------
+fn r_limit(r: Resistance) = if r == 12kohm then v.res("12k", r, "C25752") else v.res("6.19k", r, "C25914")
+
+// ---- blocks ----------------------------------------------------------------------------------
+// A block is a group of parts drawn once and put where it is needed: its parts, the nets
+// it keeps to itself, and the pins it gives to shared nets, as (net, pin) pairs.
+fn at(o: Place, turn: Angle, dx: Length, dy: Length) -> Place =
+    (o[0] + cos(turn) * dx - sin(turn) * dy, o[1] + sin(turn) * dx + cos(turn) * dy)
+fn to(net: Text, p, name: Text) = (net, pcb.pin(p, name))
+fn wire(net: Text, ends) = pcb.net(net, [pcb.pin(q[0], q[1]) for q in ends])
+fn blocks(list) = {
+    parts = flatten([k.parts for k in list]), nets = flatten([k.nets for k in list]),
+    ends = flatten([k.ends for k in list]),
+}
+
+// One branch behind its electronic fuse. `u`, `r`, `c`: the designators; `names`: nets in,
+// out, switched on by, current monitor, fault, and the private nets of the fuse.
+fn branch(u: Text, r, c, o: Place, turn: Angle, limit: Resistance, names, retry: Bool) {
+    let fuse = pcb.put(chips.tps16630(chips.tps16630_limit(limit)), u, o, rotation = turn)
+    let input = pcb.put(v.c1u(), c[0], at(o, turn, -4.8mm, 2.2mm), rotation = turn + 90deg)
+    let ramp = pcb.put(v.c22n(), c[1], at(o, turn, -4.8mm, -2.6mm), rotation = turn + 90deg)
+    let set = pcb.put(r_limit(limit), r[0], at(o, turn, 4.8mm, -3mm), rotation = turn + 90deg)
+    let monitor = pcb.put(v.r33k(), r[1], at(o, turn, 4.8mm, -0.7mm), rotation = turn + 90deg)
+    let own = names[5]
+    return {
+        parts = [fuse, input, ramp, set, monitor],
+        nets = [wire(own[0], [(fuse, "ILIM"), (set, "p1")]), wire(own[1], [(fuse, "DVDT"), (ramp, "p1")])],
+        ends = concat(
+            [to(names[0], fuse, "IN"), to(names[0], fuse, "UVLO"), to(names[0], input, "p1"),
+             to(names[1], fuse, "OUT"), to(names[2], fuse, "SHDN"), to(names[3], fuse, "IMON"),
+             to(names[3], monitor, "p1"), to(names[4], fuse, "FLT"), to("GND", fuse, "GND"), to("GND", fuse, "OVP")],
+            [to("GND", p, "p2") for p in [input, ramp, set, monitor]],
+            if retry then [to("GND", fuse, "MODE")] else []),
+    }
+}
+
+// A half-duplex servo bus: one buffer drives the line while DE is high, the other listens.
+// The pull-up keeps the line idle between two speakers.
+fn bus(u: Text, r, c: Text, o: Place, turn: Angle, names) {
+    let gate = pcb.put(chips.buffer_2g241(), u, o, rotation = turn)
+    let series = pcb.put(v.r33(), r[0], at(o, turn, 1.2mm, -2mm), rotation = turn)
+    let pull = pcb.put(v.r10k(), r[1], at(o, turn, -1.2mm, -2mm), rotation = turn)
+    let near = pcb.put(v.c100n(), c, at(o, turn, 0mm, 2mm), rotation = turn)
+    return {
+        parts = [gate, series, pull, near],
+        nets = [wire(names[3], [(gate, "Y2"), (gate, "A1"), (series, "p1")])],
+        ends = [to(names[0], gate, "A2"), to(names[1], gate, "Y1"), to(names[2], gate, "EN1"), to(names[2], gate, "EN2"),
+                to(names[4], series, "p2"), to(names[4], pull, "p2"), to("V3V3", pull, "p1"), to("V3V3", gate, "VCC"),
+                to("V3V3", near, "p1"), to("GND", near, "p2"), to("GND", gate, "GND")],
+    }
+}
+
+// The rail of a limb: bulk capacitor for the peaks, suppressor for the motors' kicks.
+fn supply_rail(c: Text, d: Text, o: Place, at_d: Place, net: Text) {
+    let store = pcb.put(pp.electrolytic_10("470u 25V", lcsc = "C310844", c = bulk(), hold = 25V), c, o, rotation = 90deg)
+    let kick = pcb.put(pp.diode_smb("SMBJ15A", lcsc = "C83846", quiet = 15V), d, at_d)
+    return {
+        parts = [store, kick], nets = [],
+        ends = [to(net, store, "p1"), to(net, kick, "p1"), to("GND", store, "p2"), to("GND", kick, "p2")],
+    }
+}
+fn header(ref: Text, o: Place, turn: Angle, name: Text, supply: Text, data: Text) {
+    let p = pcb.put(chips.servo_header(), ref, o, rotation = turn, value = name)
+    return {parts = [p], nets = [], ends = [to(supply, p, "V"), to(data, p, "DATA"), to("GND", p, "GND")]}
+}
+
+// ---- the batteries and their protector --------------------------------------------------------
+// Two pads per cell, - and +, for a pigtail with the plug that fits the battery; cells in
+// parallel share a group. CELL0 is the minus of the lowest cell, before the shunt.
+fn lead_names() = [["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10"],
+                   ["B11", "B12", "B13", "B14", "B15", "B16", "B17", "B18", "B19", "B20"],
+                   ["B21", "B22", "B23", "B24", "B25", "B26", "B27", "B28", "B29", "B30"]]
+fn lead_pins() = [["B1.p", "B2.p", "B3.p", "B4.p", "B5.p", "B6.p", "B7.p", "B8.p", "B9.p", "B10.p"],
+                  ["B11.p", "B12.p", "B13.p", "B14.p", "B15.p", "B16.p", "B17.p", "B18.p", "B19.p", "B20.p"],
+                  ["B21.p", "B22.p", "B23.p", "B24.p", "B25.p", "B26.p", "B27.p", "B28.p", "B29.p", "B30.p"]]
+fn taps() = ["CELL0", "CELL1", "CELL2", "CELL3", "CELL4", "CELL5"]
+fn sense() = ["SENSE0", "SENSE1", "SENSE2", "SENSE3", "SENSE4", "SENSE5"]
+fn levels() = ["LEVEL0", "LEVEL1", "LEVEL2", "LEVEL3", "LEVEL4", "LEVEL5"]
+fn vc() = ["VC0", "VC1", "VC2", "VC3", "VC4", "VC5"]
+fn leads(cells: Scalar, parallel: Scalar) {
+    let refs = lead_names()
+    let pads = flatten([[{
+        minus = pcb.put(pp.lead_pad(), refs[j][2 * i], (4.2mm * (2 * i + 0.5 - cells), -28.4mm + 3.6mm * j), value = "-"),
+        plus = pcb.put(pp.lead_pad(), refs[j][2 * i + 1], (4.2mm * (2 * i + 1.5 - cells), -28.4mm + 3.6mm * j), value = "+"),
+        cell = i} for i in range(cells)] for j in range(parallel)])
+    return {
+        parts = flatten([[k.minus, k.plus] for k in pads]), nets = [],
+        ends = flatten([[to(taps()[k.cell], k.minus, "p"), to(taps()[k.cell + 1], k.plus, "p")] for k in pads]),
+    }
+}
+// The switch J8 wakes the protector: open, it cuts the pack and draws 2 uA. Balancing is
+// off (CBI open): each battery is charged alone, on its own charger.
+fn protector(cells: Scalar) {
+    let u = pcb.put(chips.bq77915(), "U1", (-12mm, -14.5mm))
+    let q = pcb.put(chips.csd17576(), "Q1", (-2.5mm, -12.6mm), rotation = 90deg)
+    let s = pcb.put(pp.shunt_2512("5m", lcsc = "C2903465", r = shunt()), "RS1", (-3.4mm, -19mm))
+    let entry = ["R1", "R2", "R3", "R4", "R5", "R6"]
+    let top = ["C1", "C2", "C3", "C4", "C5"]
+    let filters = [pcb.put(v.r1k(), entry[i], (-19.4mm, -18.6mm + 1.3mm * i)) for i in range(cells + 1)]
+    let shares = [pcb.put(v.c100n(), top[i], (-17mm, -18mm + 1.3mm * i)) for i in range(cells)]
+    let feed = pcb.put(v.r1k(), "R7", (-19.4mm, -10.4mm))
+    let store = pcb.put(v.c1u(), "C6", (-17mm, -10.4mm))
+    let core = pcb.put(v.c1u(), "C7", (-17mm, -11.7mm))
+    let sp = pcb.put(v.r100(), "R8", (-12.9mm, -20mm))
+    let sn = pcb.put(v.r100(), "R9", (-10.5mm, -20mm))
+    let sc = pcb.put(v.c100n(), "C8", (-11.7mm, -21.3mm))
+    let gate = pcb.put(v.r4k7(), "R10", (-7.4mm, -15.4mm), rotation = 90deg)
+    let hold = pcb.put(v.r1m(), "R11", (-7.4mm, -13.2mm), rotation = 90deg)
+    let load = pcb.put(v.r470k(), "R12", (-7.4mm, -11mm), rotation = 90deg)
+    let temp = pcb.put(v.r10k(), "R13", (-9.6mm, -9.2mm), rotation = 180deg)
+    let wake = pcb.put(v.r10k(), "R14", (-12.2mm, -9.2mm))
+    let on = pcb.put(chips.jst_ph2(), "J8", (-19.4mm, -4.6mm), value = "ON/OFF")
+    let last = taps()[cells]
+    return {
+        parts = concat([u, q, s], filters, shares, [feed, store, core, sp, sn, sc, gate, hold, load, temp, wake, on]),
+        nets = concat(
+            [wire(sense()[i], concat([(filters[i], "p2"), (u, vc()[i])],
+                if i < cells then [(shares[i], "p2")] else [(u, vc()[k]) for k in range(cells + 1, 6)],
+                if i > 0 then [(shares[i - 1], "p1")] else [])) for i in range(cells + 1)],
+            [wire("BMS_SUPPLY", [(feed, "p2"), (u, "VDD"), (store, "p1")]),
+             wire("BMS_CORE", concat([(u, "AVDD"), (core, "p1")], if cells == 4 then [(u, "CCFG")] else [])),
+             wire("SHUNT_P", [(sp, "p2"), (sc, "p1"), (u, "SRP")]), wire("SHUNT_N", [(sn, "p2"), (sc, "p2"), (u, "SRN")]),
+             wire("SOURCE", [(s, "p2"), (sn, "p1"), (q, "S"), (hold, "p2")]),
+             wire("GATE", [(gate, "p2"), (hold, "p1"), (q, "G")]), wire("DISCHARGE", [(u, "DSG"), (gate, "p1")]),
+             wire("LOAD", [(u, "LD"), (load, "p1")]), wire("TEMPERATURE", [(u, "TS"), (temp, "p1")]),
+             wire("WAKE", [(on, "p2"), (wake, "p1")]), wire("PRESENT", [(wake, "p2"), (u, "PRES")])]),
+        ends = concat(
+            [to(taps()[i], filters[i], "p1") for i in range(cells + 1)],
+            [to(last, feed, "p1"), to(last, on, "p1"), to("GND", q, "D"), to("GND", load, "p2")],
+            [to("CELL0", p, "p2") for p in [store, core, temp]],
+            [to("CELL0", s, "p1"), to("CELL0", sp, "p1"), to("CELL0", u, "VSS"), to("CELL0", u, "CTRC"),
+             to("CELL0", u, "CTRD")],
+            if cells == 3 then [to("CELL0", u, "CCFG")] else []),
+    }
+}
+// Voltage of each cell for the program: about 2.2 V at full charge on each input.
+fn gauges(cells: Scalar) {
+    let low = [v.r100k(), v.r33k(), v.r22k(), v.res("15k", 15kohm, "C25756"), v.res("12k", 12kohm, "C25752")]
+    let rt = ["R20", "R22", "R24", "R26", "R28"]
+    let rb = ["R21", "R23", "R25", "R27", "R29"]
+    let c = ["C20", "C21", "C22", "C23", "C24"]
+    let rows = [{
+        up = pcb.put(v.r100k(), rt[i], (-26.8mm, 3mm - 1.3mm * i)),
+        down = pcb.put(low[i], rb[i], (-24.4mm, 3mm - 1.3mm * i)),
+        soft = pcb.put(v.c100n(), c[i], (-22mm, 3mm - 1.3mm * i)), i = i} for i in range(cells)]
+    return {
+        parts = flatten([[k.up, k.down, k.soft] for k in rows]), nets = [],
+        ends = flatten([[to(taps()[k.i + 1], k.up, "p1"), to(levels()[k.i + 1], k.up, "p2"),
+                         to(levels()[k.i + 1], k.down, "p1"), to(levels()[k.i + 1], k.soft, "p1"),
+                         to("GND", k.down, "p2"), to("GND", k.soft, "p2")] for k in rows]),
+    }
+}
+
+// ---- 3.3 V, from the battery or from the USB cable ----------------------------------------------
+fn logic_supply() {
+    let u = pcb.put(chips.ap63200(3.3V), "U6", (13mm, -2mm))
+    let high = pcb.put(v.r47k(), "R60", (15.4mm, 1.9mm))                    // 0.8 V x (1 + 47 / 15)
+    let low = pcb.put(v.r15k(), "R61", (13mm, 1.9mm))
+    let d1 = pcb.put(pp.b5819w(), "D4", (7mm, -5mm), rotation = 180deg)
+    let d2 = pcb.put(pp.b5819w(), "D5", (7mm, -2.6mm), rotation = 180deg)
+    let input = pcb.put(v.c10u(), "C30", (10mm, 0.8mm))
+    let boost = pcb.put(v.c100n(), "C31", (13mm, 0.6mm))
+    let coil = pcb.put(pp.inductor_4030("6.8u", lcsc = "C62684", l = 6.8uH, most = 1.6A), "L1", (17.8mm, -1.6mm), rotation = 270deg)
+    let o1 = pcb.put(v.c22u(), "C32", (13mm, -5.4mm))
+    let o2 = pcb.put(v.c22u(), "C33", (13mm, -7.4mm))
+    return {
+        parts = [u, high, low, d1, d2, input, boost, coil, o1, o2],
+        nets = [wire("FEEDBACK", [(u, "FB"), (high, "p2"), (low, "p1")]),
+                wire("VLOGIC", [(d1, "p1"), (d2, "p1"), (input, "p1"), (u, "IN")]),
+                wire("PHASE", [(u, "SW"), (coil, "p1"), (boost, "p2")]), wire("BOOST", [(u, "BST"), (boost, "p1")])],
+        ends = concat([to("VSYS", d1, "p2"), to("VBUS", d2, "p2"), to("V3V3", coil, "p2"), to("V3V3", high, "p1"),
+                       to("V3V3", o1, "p1"), to("V3V3", o2, "p1"), to("GND", u, "GND")],
+                      [to("GND", p, "p2") for p in [low, input, o1, o2]]),
+    }
+}
+
+// ---- the microcontroller, its USB cable and its IMU ---------------------------------------------
+// The serial ports whose hardware drives DE by itself: LPUART1, USART2, USART3, UART4 and
+// UART5, on the alternate functions of the datasheet.
+fn limbs() = [
+    ["LEFT_LEG_TX", "LEFT_LEG_RX", "LEFT_LEG_DE", "LEFT_LEG_LINE", "LEFT_LEG_DATA"],
+    ["RIGHT_LEG_TX", "RIGHT_LEG_RX", "RIGHT_LEG_DE", "RIGHT_LEG_LINE", "RIGHT_LEG_DATA"],
+    ["LEFT_ARM_TX", "LEFT_ARM_RX", "LEFT_ARM_DE", "LEFT_ARM_LINE", "LEFT_ARM_DATA"],
+    ["RIGHT_ARM_TX", "RIGHT_ARM_RX", "RIGHT_ARM_DE", "RIGHT_ARM_LINE", "RIGHT_ARM_DATA"],
+    ["NECK_TX", "NECK_RX", "NECK_DE", "NECK_LINE", "NECK_DATA"]]
+fn serial() = [["PC1", "PC0", "PB1"], ["PA2", "PA3", "PA1"], ["PB10", "PB11", "PB14"], ["PC10", "PC11", "PA15"],
+               ["PC12", "PD2", "PB4"]]
+fn watched() = [("LEFT_LEG_AMPS", "PC2"), ("RIGHT_LEG_AMPS", "PC3"), ("ARMS_AMPS", "PA0"), ("COMPUTER_AMPS", "PA4"),
+                ("LEFT_LEG_FAULT", "PC8"), ("RIGHT_LEG_FAULT", "PC9"), ("ARMS_FAULT", "PB13"),
+                ("COMPUTER_FAULT", "PB15"), ("COMPUTER_ON", "PB6"), ("SERVOS_ON", "PB7")]
+fn brain(cells: Scalar) {
+    let u = pcb.put(chips.stm32g474(), "U7", (-8mm, 10mm))
+    let near = [pcb.put(v.c100n(), "C40", (-16mm, 14mm), rotation = 90deg), pcb.put(v.c100n(), "C41", (-4mm, 2.6mm)),
+                pcb.put(v.c100n(), "C42", (-0.6mm, 6mm), rotation = 90deg), pcb.put(v.c100n(), "C43", (-4mm, 17.4mm)),
+                pcb.put(v.c100n(), "C44", (-16mm, 6mm), rotation = 90deg)]
+    let store = pcb.put(v.c10u(), "C45", (-18mm, 9.6mm), rotation = 90deg)
+    let ref = pcb.put(v.c1u(), "C46", (-6.6mm, 2.6mm))
+    let reset = pcb.put(chips.button(), "SW1", (-25mm, 15.4mm), value = "RESET")
+    let boot = pcb.put(chips.button(), "SW2", (-25mm, 8.6mm), value = "BOOT")
+    let rc = pcb.put(v.c100n(), "C47", (-18.4mm, 16.4mm), rotation = 90deg)
+    let low = pcb.put(v.r10k(), "R30", (-18.4mm, 13.2mm), rotation = 90deg)
+    let j = pcb.put(chips.swd_header(), "J9", (-15mm, 24mm))
+    let ok = pcb.put(pp.led_0402("green", lcsc = "C130723", vf = 2.8V), "D6", (-9mm, 28.6mm))
+    let rk = pcb.put(v.r1k(), "R31", (-9mm, 27.2mm), rotation = 180deg)
+    let bad = pcb.put(pp.led_0402("red", lcsc = "C130719", vf = 2V), "D7", (-9mm, 25.4mm))
+    let rf = pcb.put(v.r1k(), "R32", (-9mm, 24mm), rotation = 180deg)
+    let live = pcb.put(pp.led_0402("green", lcsc = "C130723", vf = 2.8V), "D8", (-9mm, 22.2mm))
+    let rl = pcb.put(v.r1k(), "R33", (-9mm, 20.8mm))
+    // USB-C, device side: 5.1k on each CC pin
+    let usb = pcb.put(chips.usb_c(), "J1", (-30mm, 27mm), rotation = 180deg)
+    let cc1 = pcb.put(v.r5k1(), "R34", (-37mm, 20.6mm))
+    let cc2 = pcb.put(v.r5k1(), "R35", (-37mm, 19.2mm))
+    let bleed = pcb.put(v.r5k1(), "R38", (-37mm, 17.8mm))             // the leak of D5, cable out
+    let esd = pcb.put(chips.usblc6(), "U8", (-31.6mm, 19.6mm))
+    // IMU on SPI, read at each cycle of the walk
+    let imu = pcb.put(chips.lsm6ds3(), "U9", (3.4mm, 11mm))
+    let ci = [pcb.put(v.c100n(), "C48", (3.4mm, 13.4mm)), pcb.put(v.c100n(), "C49", (3.4mm, 8.6mm))]
+    // Emergency stop: a closed contact between the program's line and the servos' fuses
+    let stop = pcb.put(chips.jst_ph2(), "J10", (-2.4mm, 27.4mm), value = "STOP")
+    let guard = pcb.put(v.r1k(), "R36", (-2.6mm, 22.4mm))
+    let off = pcb.put(v.r10k(), "R37", (0mm, 22.4mm))
+    let analog = ["PB0", "PB2", "PB12", "PC4", "PC5"]
+    return {
+        parts = concat([u], near, [store, ref, reset, boot, rc, low, j, ok, rk, bad, rf, live, rl, usb, cc1, cc2, bleed, esd, imu],
+                       ci, [stop, guard, off]),
+        nets = [
+            wire("NRST", [(u, "NRST"), (reset, "p1"), (rc, "p1"), (j, "NRST")]),
+            wire("BOOT0", [(u, "PB8"), (boot, "p1"), (low, "p1")]),
+            wire("SWDIO", [(u, "PA13"), (j, "SWDIO")]), wire("SWCLK", [(u, "PA14"), (j, "SWCLK")]),
+            wire("SWO", [(u, "PB3"), (j, "SWO")]),
+            wire("USB_DP", [(usb, "DP"), (esd, "IO1"), (u, "PA12")]), wire("USB_DM", [(usb, "DM"), (esd, "IO2"), (u, "PA11")]),
+            wire("CC1", [(usb, "CC1"), (cc1, "p1")]), wire("CC2", [(usb, "CC2"), (cc2, "p1")]),
+            wire("IMU_CLOCK", [(u, "PA5"), (imu, "SCL")]), wire("IMU_OUT", [(u, "PA6"), (imu, "SA0")]),
+            wire("IMU_IN", [(u, "PA7"), (imu, "SDA")]), wire("IMU_SELECT", [(u, "PC7"), (imu, "CS")]),
+            wire("IMU_READY", [(u, "PC6"), (imu, "INT1")]),
+            wire("STATUS", [(u, "PB9"), (rk, "p1")]), wire("STATUS_LED", [(rk, "p2"), (ok, "A")]),
+            wire("ALARM", [(u, "PA8"), (rf, "p1")]), wire("ALARM_LED", [(rf, "p2"), (bad, "A")]),
+            wire("LIVE_LED", [(rl, "p1"), (live, "A")]),
+            wire("ENABLE", [(u, "PB5"), (guard, "p1")]), wire("STOP_LOOP", [(guard, "p2"), (stop, "p1")])],
+        ends = concat(
+            flatten([[to(limbs()[i][k], u, serial()[i][k]) for k in range(3)] for i in range(5)]),
+            [to(k[0], u, k[1]) for k in watched()], [to(levels()[i + 1], u, analog[i]) for i in range(cells)],
+            [to("V3V3", u, n) for n in ["VDD", "VDDA", "VREF"]], [to("GND", u, "GND")],
+            [to("V3V3", p, "p1") for p in concat(near, ci, [store, ref])],
+            [to("GND", p, "p2") for p in concat(near, ci, [store, ref, reset, rc, low, cc1, cc2, bleed, off])],
+            [to("V3V3", boot, "p2"), to("V3V3", rl, "p2"), to("V3V3", j, "VREF"), to("GND", j, "GND")],
+            [to("GND", p, "K") for p in [ok, bad, live]],
+            [to("VBUS", usb, "VBUS"), to("VBUS", bleed, "p1"), to("VBUS", esd, "VBUS"), to("GND", usb, "GND"), to("GND", esd, "GND")],
+            [to("V3V3", imu, n) for n in ["VDD", "VDDIO"]], [to("GND", imu, n) for n in ["GND", "SDX", "SCX"]],
+            [to("SERVOS_ON", stop, "p2"), to("SERVOS_ON", off, "p1")]),
+    }
+}
+
+// ---- options for other servos and computers -------------------------------------------------------
+// 5 V, 3 A for a computer that does not take the battery, under the board.
+fn five_volts() {
+    let u = pcb.put(chips.tps5430(), "U20", (30mm, 12mm), side = "bottom")
+    let l = pcb.put(pp.inductor_10("15u"), "L20", (16mm, 14mm), side = "bottom")
+    let d = pcb.put(pp.diode_sma("SS34"), "D20", (30mm, 6mm), side = "bottom")
+    let i = pcb.put(pp.capacitor_1206("10u 25V"), "C60", (36mm, 12mm), rotation = 90deg, side = "bottom")
+    let b = pcb.put(v.c100n(), "C61", (30mm, 16.4mm), side = "bottom")
+    let o = pcb.put(pp.tantalum_d("220u 10V"), "C62", (16mm, 4mm), side = "bottom")
+    let r1 = pcb.put(v.r10k(), "R60", (24mm, 8mm), side = "bottom")
+    let r2 = pcb.put(v.res("3.24k", 3.24kohm, ""), "R61", (24mm, 6mm), side = "bottom")
+    return {
+        parts = [u, l, d, i, b, o, r1, r2],
+        nets = [wire("PHASE5", [(u, "PH"), (b, "p2"), (d, "p1"), (l, "p1")]), wire("BOOST5", [(u, "BOOT"), (b, "p1")]),
+                wire("FEEDBACK5", [(u, "FB"), (r1, "p2"), (r2, "p1")])],
+        ends = concat([to("VCOMPUTER", u, "VIN"), to("VCOMPUTER", i, "p1"), to("V5", l, "p2"), to("V5", o, "p1"),
+                       to("V5", r1, "p1"), to("GND", u, "GND")], [to("GND", p, "p2") for p in [i, d, o, r2]]),
+    }
+}
+// Servo regulator, a module next to the board on four soldered wires.
+fn regulator_pads() {
+    let pads = [pcb.put(pp.wire_pad(), "W1", (-40mm, 14mm), value = "REG_IN"),
+                pcb.put(pp.wire_pad(), "W2", (-36mm, 14mm), value = "GND"),
+                pcb.put(pp.wire_pad(), "W3", (-40mm, 10mm), value = "GND"),
+                pcb.put(pp.wire_pad(), "W4", (-36mm, 10mm), value = "REG_OUT")]
+    return {parts = pads, nets = [], ends = [to("VSYS", pads[0], "p"), to("GND", pads[1], "p"),
+                                             to("GND", pads[2], "p"), to("VSERVO", pads[3], "p")]}
+}
+
+// ---- what each pin of the microcontroller does, for the review and for its program ----------------
+fn uses(cells: Scalar) {
+    let ports = [["LPUART1_TX", "LPUART1_RX", "LPUART1_DE"], ["USART2_TX", "USART2_RX", "USART2_DE"],
+                 ["USART3_TX", "USART3_RX", "USART3_DE"], ["UART4_TX", "UART4_RX", "UART4_DE"],
+                 ["UART5_TX", "UART5_RX", "UART5_DE"]]
+    let analog = ["ADC1_IN15", "ADC2_IN12", "ADC1_IN11", "ADC2_IN5", "ADC2_IN11"]
+    let level_pins = ["PB0", "PB2", "PB12", "PC4", "PC5"]
+    return concat(
+        flatten([[("U7", serial()[i][k], ports[i][k]) for k in range(3)] for i in range(5)]),
+        [("U7", "PC2", "ADC1_IN8"), ("U7", "PC3", "ADC1_IN9"), ("U7", "PA0", "ADC1_IN1"), ("U7", "PA4", "ADC2_IN17")],
+        [("U7", level_pins[i], analog[i]) for i in range(cells)],
+        [("U7", p, "GPIO") for p in ["PC8", "PC9", "PB13", "PB15", "PB6", "PB7", "PB5", "PB9", "PA8", "PC6", "PC7"]],
+        [("U7", "PA5", "SPI1_SCK"), ("U7", "PA6", "SPI1_MISO"), ("U7", "PA7", "SPI1_MOSI"),
+         ("U7", "PA11", "USB_DM"), ("U7", "PA12", "USB_DP"), ("U7", "PA13", "SWDIO"), ("U7", "PA14", "SWCLK"),
+         ("U7", "PB3", "SWO"), ("U7", "PB8", "BOOT0")])
+}
+
+// ---- the trial of the board, for its simulation ---------------------------------------------------
+// Everything around it: the batteries at `rest` volts a cell, the computer, the servos of a
+// robot that walks (each leg takes `step` in turn; 5 ms stand for half a step). Then the left
+// leg is shorted at 20 ms, and the emergency stop is pressed at 32 ms.
+fn cells_on(battery, rest: Voltage) {
+    let inside = [["~a1", "~a2", "~a3", "~a4", "~a5"], ["~b1", "~b2", "~b3", "~b4", "~b5"], ["~c1", "~c2", "~c3", "~c4", "~c5"]]
+    let n = battery.parallel
+    return flatten(flatten([[e.battery(lead_pins()[j][2 * i + 1], lead_pins()[j][2 * i], rest,
+        r = battery.resistance / battery.cells * n, capacity = battery.capacity / n, inside = inside[j][i])
+        for i in range(battery.cells)] for j in range(n)]))
+}
+fn trial(battery, computer: Power, rest: Voltage, step: Current) {
+    let v = battery.cells * rest
+    return concat(cells_on(battery, rest), e.load("J7.V", "J7.GND", computer / v),
+        [e.resistor("J8.p1", "J8.p2", 0.1ohm),                           // the switch, on
+         e.resistor("U7.VDD", "U7.PB5", 30ohm),                          // the program lets the servos go
+         e.step("~stop", "GND", 0V, 1V, 32ms),
+         e.switch("J10.p1", "J10.p2", "~stop", "GND", 0.5V, 0.1ohm, inverted = true),
+         e.pulse("~pace", "GND", 0V, 1V, 100Hz),
+         e.resistor("J2.V", "~left", v / step), e.switch("~left", "J2.GND", "~pace", "GND", 0.5V, 10mohm),
+         e.resistor("J3.V", "~right", v / step),
+         e.switch("~right", "J3.GND", "~pace", "GND", 0.5V, 10mohm, inverted = true),
+         e.resistor("J4.V", "J4.GND", v / 0.2A),
+         e.step("~accident", "GND", 0V, 1V, 20ms),
+         e.switch("J2.V", "J2.GND", "~accident", "GND", 0.5V, 50mohm)])
+}
+// The hardest steady case, to size the copper and to judge the heat: each branch just under
+// the current its fuse lets through, the arms' at the end of their longest path. Lights on.
+fn worst(battery, rest: Voltage, rate) {
+    let share = 0.95
+    let v = battery.cells * rest
+    return concat(cells_on(battery, rest),
+        [e.resistor("J8.p1", "J8.p2", 0.1ohm), e.resistor("J10.p1", "J10.p2", 0.1ohm)],
+        [e.resistor("U7.VDD", pin, 30ohm) for pin in ["U7.PB5", "U7.PB9", "U7.PA8"]],
+        [e.resistor("J2.V", "J2.GND", v / (share * rate.leg)), e.resistor("J3.V", "J3.GND", v / (share * rate.leg)),
+         e.resistor("J4.V", "J4.GND", v / (share * rate.arms)), e.resistor("J7.V", "J7.GND", v / (share * rate.host))])
+}
+
+// ---- the board ---------------------------------------------------------------------------------
+fn design(battery, servo_direct: Scalar, computer_direct: Scalar) {
+    let cells = battery.cells
+    let rate = ratings(battery.c_rate * battery.capacity / 1h)
+    let source = if servo_direct == 1 then "VSYS" else "VSERVO"
+    let f = pcb.put(chips.mini_fuse(if rate.strong then "15A" else "10A", if rate.strong then 15A else 10A), "F1", (5.4mm, -15.4mm))
+    let host = pcb.put(chips.jst_vh2(), "J7", (21mm, 25.4mm), value = "COMPUTER")
+    let supply = {parts = [f, host], nets = [], ends = [
+        to(taps()[cells], f, "p1"), to("VSYS", f, "p2"), to("GND", host, "GND"),
+        to(if computer_direct == 1 then "VCOMPUTER" else "V5", host, "V")]}
+    let limb = limbs()
+    let all = blocks(concat([
+        leads(cells, battery.parallel), protector(cells), gauges(cells), supply, logic_supply(), brain(cells),
+        branch("U2", ["R40", "R41"], ["C10", "C11"], (-27mm, -12mm), 180deg, rate.leg_r,
+               (source, "VLEFT", "SERVOS_ON", "LEFT_LEG_AMPS", "LEFT_LEG_FAULT", ["LIMIT_LEFT", "RAMP_LEFT"]), false),
+        branch("U3", ["R42", "R43"], ["C12", "C13"], (27mm, -12mm), 0deg, rate.leg_r,
+               (source, "VRIGHT", "SERVOS_ON", "RIGHT_LEG_AMPS", "RIGHT_LEG_FAULT", ["LIMIT_RIGHT", "RAMP_RIGHT"]), false),
+        branch("U4", ["R44", "R45"], ["C14", "C15"], (27mm, -1.6mm), 0deg, rate.arms_r,
+               (source, "VARMS", "SERVOS_ON", "ARMS_AMPS", "ARMS_FAULT", ["LIMIT_ARMS", "RAMP_ARMS"]), false),
+        branch("U5", ["R46", "R47"], ["C16", "C17"], (18mm, 12.6mm), 90deg, rate.host_r,
+               ("VSYS", "VCOMPUTER", "COMPUTER_ON", "COMPUTER_AMPS", "COMPUTER_FAULT", ["LIMIT_COMPUTER", "RAMP_COMPUTER"]), true),
+        supply_rail("C50", "D1", (-38.6mm, -14mm), (-31.4mm, -4.4mm), "VLEFT"),
+        supply_rail("C51", "D2", (38.6mm, -14mm), (29mm, -19mm), "VRIGHT"),
+        supply_rail("C52", "D3", (32mm, 14.2mm), (30.6mm, 5mm), "VARMS"),
+        bus("U10", ["R50", "R51"], "C53", (-24mm, -21mm), 0deg, limb[0]),
+        bus("U11", ["R52", "R53"], "C54", (21.4mm, -21mm), 0deg, limb[1]),
+        bus("U12", ["R54", "R55"], "C55", (-34mm, 3mm), 90deg, limb[2]),
+        bus("U13", ["R56", "R57"], "C56", (5mm, 4mm), 0deg, limb[3]),
+        bus("U14", ["R58", "R59"], "C57", (9.4mm, 13mm), 0deg, limb[4]),
+        header("J2", (-34mm, -27.4mm), 0deg, "LEFT LEG", "VLEFT", "LEFT_LEG_DATA"),
+        header("J3", (29mm, -27.4mm), 0deg, "RIGHT LEG", "VRIGHT", "RIGHT_LEG_DATA"),
+        header("J4", (-42.8mm, 4mm), 270deg, "LEFT ARM", "VARMS", "LEFT_ARM_DATA"),
+        header("J5", (42.8mm, -2mm), 90deg, "RIGHT ARM", "VARMS", "RIGHT_ARM_DATA"),
+        header("J6", (8.6mm, 27mm), 0deg, "NECK", "VARMS", "NECK_DATA")],
+        if computer_direct == 1 then [] else [five_volts()],
+        if servo_direct == 1 then [] else [regulator_pads()]))
+    let shared = concat(
+        ["GND", "VSYS", "V3V3", "VBUS", "VLEFT", "VRIGHT", "VARMS", "VCOMPUTER"],
+        [taps()[i] for i in range(cells + 1)], [levels()[i + 1] for i in range(cells)], [k[0] for k in watched()],
+        flatten([[k[0], k[1], k[2], k[4]] for k in limb]),
+        if servo_direct == 1 then [] else ["VSERVO"], if computer_direct == 1 then [] else ["V5"])
+    let outline = pcb.rectangle(width(), height())
+    let holes = [(q[0], q[1], 1.35mm) for q in screws()]
+    return {
+        outline = outline, holes = holes, parts = all.parts,
+        nets = concat([pcb.net(n, [k[1] for k in all.ends if k[0] == n]) for n in shared], all.nets),
+        body = pcb.solid(outline, 1.6mm, all.parts, holes), mass = mass(), ratings = rate,
+        uses = uses(cells), worst = worst(battery, battery.v_max / cells, rate),
+    }
+}

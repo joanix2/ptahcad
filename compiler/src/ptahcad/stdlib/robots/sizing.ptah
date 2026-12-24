@@ -1,0 +1,122 @@
+// Sizing of a robot: does the whole hold together, and which parts make it hold?
+//
+// Everything depends on everything: a heavier computer asks for stronger servos,
+// which are bigger and draw more current, which asks for a bigger battery, which
+// weighs on the servos again, and every printed part grows with them. `size`
+// closes that loop for one choice of parts; `best` tries every servo and battery
+// of a catalogue and keeps the lightest robot that passes every check.
+//
+// A check is a ratio, available / needed: 1 or more passes. The torque and the
+// power of walking follow laws fitted on simulations (scripts/walk_biped.py, two
+// robots of 0.56 and 1.46 kg walking at 1 to 9 cm/s); the rest is arithmetic.
+
+import robots.biped
+import robots.power
+
+// What is asked of the robot.
+//   autonomy    walking time on one charge
+//   walk        walking speed
+//   holding     share of the stall torque a peak may reach: the average is then
+//               about a third of the stall torque, which a servo can hold
+//   turn        joint speed needed to walk
+//   extras      wires and screws
+//   regulator   efficiency of the voltage regulators
+//   usable      part of a charge that is used; stop: voltage of a cell at that point,
+//               at rest
+//   structure   mass of the optimised parts over that of the plain ones
+//   servos      servos of the robot; legs: those of its legs, that carry the weight
+fn needs(autonomy: Time = 20min, walk = 50mm / 1s, holding: Scalar = 0.6, turn = 180deg / 1s,
+         extras: Mass = 30g, regulator: Scalar = 0.85, usable: Scalar = 0.8, stop: Voltage = 3.6V,
+         structure: Scalar = 1, wall: Length = 3mm, servos: Scalar = 15, legs: Scalar = 10) = {
+    autonomy = autonomy, walk = walk, holding = holding, turn = turn, extras = extras,
+    regulator = regulator, usable = usable, stop = stop, structure = structure, wall = wall,
+    servos = servos, legs = legs,
+}
+
+fn gravity() = 9.81m/s^2
+
+// Walking speed over sqrt(g l): what makes robots of different sizes comparable.
+fn froude(walk, leg: Length) = walk / sqrt(gravity() * leg)
+
+fn size(s, computer, battery, camera, need) {
+    let d = biped.layout(s, computer, battery, camera, need.wall)
+    let printed = need.structure * biped.printed_mass(d)
+    // Straight from the battery when it never leaves the servo's range; otherwise
+    // through a regulator, a module of about 20 g, at the rated voltage.
+    let direct = battery.v_max <= s.v_max and battery.v_min >= s.v_min
+    let volts = if direct then battery.v_nom else s.v_rated
+    let drive = volts / s.v_rated                            // torque, speed and current follow the voltage
+    let stall = drive * s.stall
+    let i_stall = drive * s.i_stall
+    let mass = printed + need.servos * s.mass + computer.mass + camera.mass + battery.mass + power.mass()
+        + need.extras + (if direct then 0g else 20g)
+    let load = mass * gravity()
+
+    // Peak torques of a step. Swaying brings the weight over the standing foot:
+    // the hip roll carries less than the weight times half the hip distance. The
+    // pitch joints (hip, knee, ankle) carry more as the robot walks faster.
+    let hip_roll = 0.85 * load * d.spacing / 2
+    let pitch = (0.4 + 9 * froude(need.walk, 2 * d.limb)) * load * d.limb
+    let torque = max(hip_roll, pitch)
+
+    // Heat in the motors goes with the square of the torque; the leg servos
+    // use 20 % of what they would take at their peak torque.
+    let share = min(1, torque / stall)
+    let standby = need.servos * 10mA * volts
+    let servo_current = 10mA + 0.2 * share * share * i_stall           // of a leg servo
+    let servo_power = standby + 0.2 * need.legs * share * share * i_stall * volts
+    let servo_loss = if direct then 1 else need.regulator
+    let computer_direct = battery.v_min >= computer.v_min and battery.v_max <= computer.v_max
+    let computer_loss = if computer_direct then 1 else need.regulator
+    let used = servo_power / servo_loss + (computer.power + camera.power) / computer_loss
+    let energy = need.usable * battery.capacity * battery.v_nom
+    let rest = battery.cells * need.stop
+    let host = (computer.power + camera.power) / computer_loss
+    // Worst case: three servos blocked, the other leg servos at their peak, or what the
+    // fuses of the board let through.
+    let flow = battery.c_rate * battery.capacity / 1h
+    let blocked = min(i_stall * (3 + (need.legs - 3) * share), power.ratings(flow).servos)
+    let peak = (if direct then blocked else volts * blocked / servo_loss / rest) + host / rest
+    // The plugs heat up with the mean current. The voltage sags with the peaks of a
+    // step, about three times the mean current of the servos (measured in simulation).
+    let mean = used / battery.v_nom
+    let step = (3 * servo_power / servo_loss + host) / rest
+    let loaded = rest - battery.resistance * step
+
+    let checks = {
+        torque = need.holding * stall / torque,
+        speed = drive * s.speed / need.turn,
+        autonomy = energy / used / need.autonomy,
+        current = flow / peak,
+        plug = battery.plug / mean,
+        cells = if battery.cells >= 3 and battery.cells <= 5 then 1.01 else 0.5,     // the board's protector
+        // Regulators only step down: the battery must stay above what they give.
+        servo_voltage = if direct then 1.01 else battery.v_nom / (0.97 * volts),
+        computer_voltage = if computer_direct then loaded / computer.v_min else battery.v_min / computer.v_max,
+    }
+    return {
+        servo = s, computer = computer, battery = battery, layout = d,
+        mass = mass, printed = printed, height = biped.total_height(d),
+        hip_roll = hip_roll, pitch = pitch, stall = stall, rail = volts,
+        power = used, servo_power = servo_power, energy = energy, runtime = energy / used,
+        mean_current = mean, servo_current = servo_current, step_current = step, peak_current = peak, loaded = loaded,
+        servo_direct = if direct then 1 else 0,
+        computer_direct = if computer_direct then 1 else 0,
+        checks = checks,
+        worst = min(checks.torque, checks.speed, checks.autonomy, checks.current, checks.plug,
+                    checks.cells, checks.servo_voltage, checks.computer_voltage),
+    }
+}
+
+fn candidates(servos, computers, batteries, camera, need) = flatten(flatten(
+    [[[size(s, c, b, camera, need) for b in batteries] for s in servos] for c in computers]))
+
+// The lightest design that passes every check; when none does, the one that
+// comes closest, whose failed checks the program's assertions then name.
+fn best(designs) {
+    let good = [x for x in designs if x.worst >= 1]
+    let pool = if len(good) > 0
+        then [x for x in good if x.mass <= min(concat([g.mass for g in good], [good[0].mass]))]
+        else [x for x in designs if x.worst >= max(concat([g.worst for g in designs], [designs[0].worst]))]
+    return pool[0]
+}
